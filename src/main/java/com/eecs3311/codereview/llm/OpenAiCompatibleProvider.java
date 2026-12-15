@@ -2,6 +2,8 @@ package com.eecs3311.codereview.llm;
 
 import com.eecs3311.codereview.json.Json;
 import com.eecs3311.codereview.model.ChatMessage;
+import com.eecs3311.codereview.telemetry.AgentTelemetryHook;
+import com.eecs3311.codereview.telemetry.TelemetryHooks;
 
 import java.io.IOException;
 import java.net.URI;
@@ -81,30 +83,44 @@ public class OpenAiCompatibleProvider implements LLMProvider {
         builder.header("HTTP-Referer", "https://github.com/eecs3311/ai-code-review-agent");
         builder.header("X-Title", "AI Code Review Agent");
 
+        HttpRequest httpRequest = builder.build();
+        AgentTelemetryHook.Operation modelCall = TelemetryHooks.startModel(
+                providerLabel, model, request.getMessages());
         try {
             HttpResponse<String> response =
-                    httpClient.send(builder.build(), HttpResponse.BodyHandlers.ofString());
+                    httpClient.send(httpRequest, HttpResponse.BodyHandlers.ofString());
             long latency = System.currentTimeMillis() - started;
             int status = response.statusCode();
 
             if (status >= 200 && status < 300) {
-                return parseSuccess(response.body(), latency);
+                LLMResponse result = parseSuccess(response.body(), latency);
+                modelCall.recordModelResponse(result);
+                modelCall.succeed();
+                return result;
             }
             throw new LLMException(describeFailure(status, response.body()),
                     isRetryableStatus(status), status,
                     readRetryAfter(response));
 
+        } catch (LLMException e) {
+            modelCall.fail();
+            throw e;
         } catch (HttpTimeoutException e) {
+            modelCall.fail();
             // This is the alternative flow drawn in sequence diagram SD01: the retrying
             // decorator catches it, re-attempts, and only then is the user shown "Retry".
             throw new LLMException("The model did not respond within " + timeout.getSeconds()
                     + " seconds.", e, true);
         } catch (IOException e) {
+            modelCall.fail();
             throw new LLMException("Network error contacting " + providerLabel + ": "
                     + e.getMessage(), e, true);
         } catch (InterruptedException e) {
+            modelCall.fail();
             Thread.currentThread().interrupt();
             throw new LLMException("The request was interrupted.", e, false);
+        } finally {
+            modelCall.close();
         }
     }
 

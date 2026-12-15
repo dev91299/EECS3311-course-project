@@ -21,6 +21,8 @@ import com.eecs3311.codereview.model.ReviewItem;
 import com.eecs3311.codereview.model.ReviewReport;
 import com.eecs3311.codereview.repo.RepoManager;
 import com.eecs3311.codereview.repo.StandardsChecker;
+import com.eecs3311.codereview.telemetry.AgentTelemetryHook;
+import com.eecs3311.codereview.telemetry.TelemetryHooks;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -298,11 +300,36 @@ public class ReviewAgent implements AnalysisService {
      * @param openFileCode the file currently open in the editor, attached as extra context
      */
     public String chat(String question, String openFileCode) throws LLMException {
+        AgentTelemetryHook.Operation invocation = TelemetryHooks.startAgent();
+        try {
+            String answer = chatWithContext(question, openFileCode);
+            invocation.succeed();
+            return answer;
+        } catch (LLMException | RuntimeException | Error failure) {
+            invocation.fail();
+            throw failure;
+        } finally {
+            invocation.close();
+        }
+    }
+
+    private String chatWithContext(String question, String openFileCode) throws LLMException {
         if (question == null || question.isBlank()) {
             return "Please type a question.";
         }
 
-        List<CodeRetriever.Snippet> snippets = retriever.retrieve(question, 4, 14);
+        AgentTelemetryHook.Operation search = TelemetryHooks.startSearch(question, 4, 14);
+        List<CodeRetriever.Snippet> snippets;
+        try {
+            snippets = retriever.retrieve(question, 4, 14);
+            search.recordSearchResults(snippets);
+            search.succeed();
+        } catch (RuntimeException | Error failure) {
+            search.fail();
+            throw failure;
+        } finally {
+            search.close();
+        }
         String retrieved = retriever.renderForPrompt(snippets, 7_000);
 
         StringBuilder user = new StringBuilder();

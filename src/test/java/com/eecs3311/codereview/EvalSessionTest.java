@@ -33,7 +33,8 @@ class EvalSessionTest {
         int exitCode = EvalSession.processLines(
                 new ByteArrayInputStream(requests.getBytes(StandardCharsets.UTF_8)),
                 new PrintStream(bytes, true, StandardCharsets.UTF_8),
-                question -> questions.incrementAndGet() + ":" + question);
+                (question, request) -> new EvalSession.AnswerResult(
+                        questions.incrementAndGet() + ":" + question, false));
 
         assertEquals(0, exitCode);
         assertEquals(2, questions.get());

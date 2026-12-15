@@ -5,6 +5,9 @@ import com.eecs3311.codereview.app.AppConfig;
 import com.eecs3311.codereview.json.Json;
 import com.eecs3311.codereview.llm.LLMClient;
 import com.eecs3311.codereview.llm.LLMException;
+import com.eecs3311.codereview.telemetry.AgentTelemetryHook;
+import com.eecs3311.codereview.telemetry.TelemetryHooks;
+import org.json.JSONObject;
 
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -55,7 +58,7 @@ public final class EvalSession {
             }
 
             return processLines(System.in, protocolOut,
-                    question -> controller.submitChat(question, null), masker::mask);
+                    (question, request) -> answerInput(controller, request), masker::mask);
         } catch (Exception error) {
             System.err.println("KUMA evaluation session could not start: " + error.getMessage());
             return 1;
@@ -108,17 +111,21 @@ public final class EvalSession {
 
                 String question = (String) request.get("input");
                 String answer;
-                Future<String> pending = worker.submit(() -> answerer.answer(question));
+                Future<AnswerResult> pending = worker.submit(() -> answerer.answer(question, request));
+                AnswerResult result;
                 try {
-                    answer = pending.get(ANSWER_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+                    result = pending.get(ANSWER_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+                    answer = result.output();
                 } catch (TimeoutException timeout) {
                     pending.cancel(true);
                     answer = "The model service did not respond in time.";
+                    result = AnswerResult.notExported(answer);
                 } catch (ExecutionException failed) {
                     Throwable cause = failed.getCause();
                     if (cause instanceof LLMException) {
                         answer = "The model service could not answer this question: "
                                 + ((LLMException) cause).getUserMessage();
+                        result = AnswerResult.notExported(answer);
                     } else {
                         if (cause != null) {
                             cause.printStackTrace(System.err);
@@ -134,12 +141,13 @@ public final class EvalSession {
                     return 1;
                 } catch (CancellationException cancelled) {
                     answer = "The model service did not respond in time.";
+                    result = AnswerResult.notExported(answer);
                 }
 
                 Map<String, Object> response = new LinkedHashMap<>();
                 response.put("id", request.get("id"));
                 response.put("output", masker.apply(answer));
-                response.put("telemetry_export_ok", false);
+                response.put("telemetry_export_ok", result.telemetryExportOk());
                 output.println(Json.stringify(response));
                 output.flush();
                 if (output.checkError()) {
@@ -159,6 +167,52 @@ public final class EvalSession {
                 }
             } catch (InterruptedException interrupted) {
                 Thread.currentThread().interrupt();
+            }
+        }
+    }
+
+    private static AnswerResult answerInput(AgentController controller,
+                                            Map<String, Object> request) throws LLMException {
+        EvalTrace trace = null;
+        try {
+            Object rawSettings = request.get("otlp");
+            if (rawSettings instanceof Map && !((Map<?, ?>) rawSettings).isEmpty()) {
+                trace = EvalTrace.fromSettings(new JSONObject((Map<?, ?>) rawSettings));
+            }
+        } catch (RuntimeException | LinkageError ignored) {
+            // Invalid or unavailable trace settings must not prevent the real answer.
+            trace = null;
+        }
+
+        TelemetryHooks.install(trace == null
+                ? AgentTelemetryHook.NOOP : new OpenTelemetryAgentHook(trace));
+        try {
+            String answer;
+            try {
+                answer = controller.submitChat((String) request.get("input"), null);
+            } catch (LLMException modelFailure) {
+                answer = "The model service could not answer this question: "
+                        + modelFailure.getUserMessage();
+            }
+
+            boolean exported = false;
+            if (trace != null) {
+                try {
+                    trace.requireDelivered();
+                    exported = true;
+                } catch (RuntimeException | LinkageError ignored) {
+                    // Keep the actual answer; report incomplete export to KUMA.
+                }
+            }
+            return new AnswerResult(answer, exported);
+        } finally {
+            TelemetryHooks.clear();
+            if (trace != null) {
+                try {
+                    trace.close();
+                } catch (RuntimeException | LinkageError ignored) {
+                    // Resource cleanup failure must not replace the answer.
+                }
             }
         }
     }
@@ -185,6 +239,28 @@ public final class EvalSession {
 
     @FunctionalInterface
     public interface Answerer {
-        String answer(String question) throws Exception;
+        AnswerResult answer(String question, Map<String, Object> request) throws Exception;
+    }
+
+    public static final class AnswerResult {
+        private final String output;
+        private final boolean telemetryExportOk;
+
+        public AnswerResult(String output, boolean telemetryExportOk) {
+            this.output = output == null ? "" : output;
+            this.telemetryExportOk = telemetryExportOk;
+        }
+
+        public String output() {
+            return output;
+        }
+
+        public boolean telemetryExportOk() {
+            return telemetryExportOk;
+        }
+
+        public static AnswerResult notExported(String output) {
+            return new AnswerResult(output, false);
+        }
     }
 }

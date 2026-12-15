@@ -2,7 +2,6 @@ package com.eecs3311.codereview.app;
 
 import com.eecs3311.codereview.ui.CLIView;
 import com.eecs3311.codereview.ui.CodeReviewGUI;
-import com.eecs3311.codereview.eval.EvalSession;
 
 import java.awt.GraphicsEnvironment;
 import java.io.FileDescriptor;
@@ -37,7 +36,17 @@ public final class Main {
             PrintStream protocolOut = new PrintStream(
                     new FileOutputStream(FileDescriptor.out), true, StandardCharsets.UTF_8);
             System.setOut(System.err);
-            System.exit(EvalSession.run(protocolOut));
+            try {
+                Class<?> evaluation = Class.forName(
+                        "com.eecs3311.codereview.eval.EvalSession");
+                int exitCode = (Integer) evaluation.getMethod("run", PrintStream.class)
+                        .invoke(null, protocolOut);
+                System.exit(exitCode);
+            } catch (ReflectiveOperationException error) {
+                System.err.println("Evaluation mode requires the Maven build: "
+                        + error.getMessage());
+                System.exit(1);
+            }
             return;
         }
 

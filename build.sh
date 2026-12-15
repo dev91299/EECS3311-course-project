@@ -31,8 +31,11 @@ echo "Compiling..."
 rm -rf target/classes
 mkdir -p target/classes
 # shellcheck disable=SC2046
-javac -encoding UTF-8 -d target/classes $(find src/main/java -name '*.java')
+javac -encoding UTF-8 -d target/classes \
+    $(find src/main/java -name '*.java' \
+        ! -path 'src/main/java/com/eecs3311/codereview/eval/*')
 echo "Build succeeded. Classes are in target/classes"
+echo "Note: evaluation mode requires the Maven build (mvn package)."
 
 if [ "${1:-}" = "--check" ]; then
     echo
