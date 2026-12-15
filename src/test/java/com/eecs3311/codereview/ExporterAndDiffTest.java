@@ -147,11 +147,16 @@ class ExporterAndDiffTest {
     }
 
     @Test
-    void exportingToAnImpossiblePathReportsAReadableError() {
-        Path impossible = Path.of("/this/path/cannot/exist/\u0000bad.md");
-        assertThrows(IOException.class,
+    void exportingToAnImpossiblePathReportsAReadableError(@TempDir Path directory)
+            throws IOException {
+        Path parentFile = directory.resolve("not-a-directory");
+        Files.writeString(parentFile, "existing regular file", StandardCharsets.UTF_8);
+        Path destination = parentFile.resolve("report.md");
+
+        IOException error = assertThrows(IOException.class,
                 () -> ExporterFactory.create("md").orElseThrow()
-                        .export(sampleReport(), impossible));
+                        .export(sampleReport(), destination));
+        assertTrue(error.getMessage().contains(destination.getFileName().toString()));
     }
 
     // ------------------------------------------------------------------ diff

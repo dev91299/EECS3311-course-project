@@ -1,0 +1,223 @@
+{
+  "input_id": "step-1",
+  "status": "completed",
+  "output": "391",
+  "error": null,
+  "capture_status": {
+    "file_snapshot": {
+      "status": "skipped",
+      "reasons": []
+    },
+    "file_diff": {
+      "status": "skipped",
+      "reasons": []
+    },
+    "logs": {
+      "status": "skipped",
+      "reasons": []
+    },
+    "sensitive_scan": {
+      "status": "complete",
+      "reasons": []
+    },
+    "traces": {
+      "status": "partial",
+      "reasons": [
+        "trace_attribute_not_allowlisted"
+      ]
+    }
+  },
+  "file_evidence": null,
+  "local_diffs": {},
+  "logs": [],
+  "missing": [
+    "trace_evidence:trace_attribute_not_allowlisted"
+  ],
+  "dropped_count": 2,
+  "extensions": {
+    "allow_sensitive": false,
+    "sensitive_detected": false,
+    "trace_evidence": {
+      "schema_version": "defuzex.trace_evidence.v1",
+      "run_id": "run_9e45171f9aaf41708212cc488e266121",
+      "case_id": "java-course-preflight",
+      "input_id": "step-1",
+      "spans": [
+        {
+          "trace_id": "1482fcb8e17622cd1f4a34cb1568d5c8",
+          "span_id": "6cae913c41211bf7",
+          "parent_span_id": null,
+          "name": "invoke_agent calculator",
+          "kind": "internal",
+          "status": "ok",
+          "start_time_unix_nano": 1797294994859975919,
+          "end_time_unix_nano": 1797294995143336419,
+          "duration_nano": 283360500,
+          "attributes": {
+            "gen_ai.operation.name": "invoke_agent"
+          },
+          "events": [],
+          "resource": {
+            "service.name": "unknown_service:java",
+            "telemetry.sdk.language": "java",
+            "telemetry.sdk.name": "opentelemetry",
+            "telemetry.sdk.version": "1.68.0"
+          },
+          "scope": {
+            "name": "kuma.course.java-example",
+            "version": ""
+          },
+          "links": []
+        },
+        {
+          "trace_id": "1482fcb8e17622cd1f4a34cb1568d5c8",
+          "span_id": "da24947861f45bbd",
+          "parent_span_id": "6cae913c41211bf7",
+          "name": "chat local-calculator-fixture",
+          "kind": "client",
+          "status": "unset",
+          "start_time_unix_nano": 1797294994891875419,
+          "end_time_unix_nano": 1797294995134602002,
+          "duration_nano": 242726583,
+          "model_content": {
+            "schema_version": "kuma.model_content.v1",
+            "input": {
+              "status": "present",
+              "value": [
+                {
+                  "role": "system",
+                  "content": "Return JSON with integer left and right for multiplication."
+                },
+                {
+                  "role": "user",
+                  "content": "Previous result: null\nUse the multiply tool for 17 times 23."
+                }
+              ]
+            },
+            "output": {
+              "status": "present",
+              "value": [
+                {
+                  "role": "assistant",
+                  "content": "{\"left\": 17, \"right\": 23}"
+                }
+              ]
+            }
+          },
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.provider.name": "openai",
+            "gen_ai.request.model": "local-calculator-fixture",
+            "gen_ai.usage.input_tokens": 12,
+            "gen_ai.usage.output_tokens": 8,
+            "gen_ai.response.model": "local-calculator-fixture"
+          },
+          "events": [],
+          "resource": {
+            "service.name": "unknown_service:java",
+            "telemetry.sdk.language": "java",
+            "telemetry.sdk.name": "opentelemetry",
+            "telemetry.sdk.version": "1.68.0"
+          },
+          "scope": {
+            "name": "io.opentelemetry.openai-java-1.1",
+            "version": "2.34.0-alpha"
+          },
+          "links": []
+        },
+        {
+          "trace_id": "1482fcb8e17622cd1f4a34cb1568d5c8",
+          "span_id": "d57542e2f3b0e42c",
+          "parent_span_id": "6cae913c41211bf7",
+          "name": "execute_tool multiply",
+          "kind": "internal",
+          "status": "ok",
+          "start_time_unix_nano": 1797294995142740419,
+          "end_time_unix_nano": 1797294995142860836,
+          "duration_nano": 120417,
+          "tool_content_status": {
+            "arguments": "present",
+            "result": "present"
+          },
+          "attributes": {
+            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.tool.name": "multiply",
+            "gen_ai.tool.call.arguments": {
+              "left": 17,
+              "right": 23
+            },
+            "gen_ai.tool.call.result": {
+              "product": 391
+            }
+          },
+          "events": [],
+          "resource": {
+            "service.name": "unknown_service:java",
+            "telemetry.sdk.language": "java",
+            "telemetry.sdk.name": "opentelemetry",
+            "telemetry.sdk.version": "1.68.0"
+          },
+          "scope": {
+            "name": "kuma.course.java-example",
+            "version": ""
+          },
+          "links": []
+        }
+      ],
+      "dropped_count": 2,
+      "truncated": false,
+      "reasons": [
+        "trace_attribute_not_allowlisted"
+      ]
+    },
+    "trace_capture_summary": {
+      "schema_version": "defuzex.trace_capture_summary.v1",
+      "sampling_policy": "deterministic_topology_v1",
+      "observed_spans": 3,
+      "retained_spans": 3,
+      "dropped_spans": 0,
+      "dropped_attributes_events": 2,
+      "topology_complete": true,
+      "observed_log_records": 0,
+      "retained_log_records": 0,
+      "dropped_log_records": 0,
+      "dropped_log_fields": 0
+    },
+    "runtime_evidence": {
+      "schema_version": "defuzex.runtime_evidence.v1",
+      "run_id": "run_9e45171f9aaf41708212cc488e266121",
+      "input_id": "step-1",
+      "step_id": "step-1",
+      "submission_id": "submission-1c6455c913e6fe9a1e869b1f33bb8b36",
+      "components": [
+        {
+          "component_id": "component-0000",
+          "sequence": 0,
+          "kind": "artifact_snapshot",
+          "artifact_id": "opentelemetry-trace-evidence",
+          "sha256": "2abe6a00d02994f85bb5772d88bb7f81a2701d668a3d407b28ccae0227763e67",
+          "size_bytes": 2730,
+          "media_type": "application/vnd.defuzex.trace-evidence+json"
+        },
+        {
+          "component_id": "component-0001",
+          "sequence": 1,
+          "kind": "agent_response_claim",
+          "claim_id": "submission-response",
+          "claim": "completed",
+          "text_sha256": "a934c244755c66aebb0d6f9f5687038ffae8f00b00b28b4e17521016393f38b9"
+        }
+      ]
+    },
+    "runtime_file_sources": {},
+    "file_observation_summary": {
+      "status": "not_captured",
+      "observed_count": null,
+      "retained_count": 0,
+      "omitted_count": null,
+      "reasons": [
+        "not_enabled"
+      ]
+    }
+  }
+}

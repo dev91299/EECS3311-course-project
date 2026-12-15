@@ -63,12 +63,11 @@ public abstract class AbstractReportExporter implements ReportExporter {
         writeExtraSections(document);
         writeFooter(document, report);
 
-        Path parent = destination.getParent();
-        if (parent != null) {
-            Files.createDirectories(parent);
-        }
-
         try {
+            Path parent = destination.getParent();
+            if (parent != null) {
+                Files.createDirectories(parent);
+            }
             writeToDisk(document.toString(), destination);
         } catch (IOException e) {
             // Translate the low-level failure into the guidance use case UC04 calls for.
