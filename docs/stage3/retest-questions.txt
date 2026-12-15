@@ -1,0 +1,3 @@
+Search the repository for OrderProcessor and explain how it handles duplicate delivery attempts. Cite the relevant file and line numbers.
+Which method in LoginService has a security problem, and why is it dangerous?
+How would you fix that method safely?

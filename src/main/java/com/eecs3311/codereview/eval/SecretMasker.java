@@ -23,9 +23,9 @@ public final class SecretMasker {
                     + "(?:api[_-]?key|(?:access|auth|refresh|session)[_-]?token|token|"
                     + "client[_-]secret|secret[_-]access[_-]key|private[_-]key|"
                     + "credentials?|password|passwd|secret|auth(?:orization)?|"
-                    + "(?:set[_-]?)?cookie)[\"']?\\s*[:=]\\s*(?:\\*\\*\\s*)?)"
-                    + "((?:<[^<>\\r\\n]{1,128}>|\"(?:\\\\.|[^\"\\\\\\r\\n])*\"|"
-                    + "'(?:\\\\.|[^'\\\\\\r\\n])*'|\\$\\{[^\\s,;]*|[^\\s,;}])+)",
+                    + "(?:set[_-]?)?cookie)[\"']?\\s*+[:=]\\s*+(?:\\*\\*\\s*+)?)"
+                    + "((?:<[^<>\\r\\n]{1,128}>|\"(?:\\\\.|[^\"\\\\\\r\\n])*+\"|"
+                    + "'(?:\\\\.|[^'\\\\\\r\\n])*+'|\\$\\{[^\\s,;]*+|[^\\s,;}])++)",
             Pattern.CASE_INSENSITIVE);
     private static final int FLEXIBLE_CASE_FLAGS = Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE;
     private static final String DASHES = "-\u2010\u2011\u2012\u2013\u2014\u2015\u2212\ufe63\uff0d";
@@ -57,12 +57,45 @@ public final class SecretMasker {
         if (answer == null || answer.isEmpty()) {
             return answer;
         }
-        String masked = answer;
-        for (Pattern learnedPattern : learnedPatterns) {
-            masked = learnedPattern.matcher(masked).replaceAll("[REDACTED]");
+        String learnedMasked = answer;
+        boolean learnedGlobally = true;
+        try {
+            for (Pattern learnedPattern : learnedPatterns) {
+                learnedMasked = learnedPattern.matcher(learnedMasked).replaceAll("[REDACTED]");
+            }
+        } catch (StackOverflowError | RuntimeException unsafeText) {
+            learnedMasked = answer;
+            learnedGlobally = false;
         }
 
-        Matcher matcher = KUMA_CREDENTIAL.matcher(masked);
+        StringBuffer result = new StringBuffer();
+        int start = 0;
+        while (start < learnedMasked.length()) {
+            int newline = learnedMasked.indexOf('\n', start);
+            int end = newline < 0 ? learnedMasked.length() : newline;
+            String line = learnedMasked.substring(start, end);
+            try {
+                if (!learnedGlobally) {
+                    for (Pattern learnedPattern : learnedPatterns) {
+                        line = learnedPattern.matcher(line).replaceAll("[REDACTED]");
+                    }
+                }
+                result.append(maskCredentialAssignments(line));
+            } catch (StackOverflowError | RuntimeException unsafeLine) {
+                result.append("[REDACTED]");
+            }
+            if (newline >= 0) {
+                result.append('\n');
+                start = newline + 1;
+            } else {
+                start = answer.length();
+            }
+        }
+        return result.toString();
+    }
+
+    private String maskCredentialAssignments(String line) {
+        Matcher matcher = KUMA_CREDENTIAL.matcher(line);
         StringBuffer result = new StringBuffer();
         while (matcher.find()) {
             String value = matcher.group(2);

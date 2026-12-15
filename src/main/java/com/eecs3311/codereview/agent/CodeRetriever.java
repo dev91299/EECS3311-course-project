@@ -69,7 +69,9 @@ public class CodeRetriever {
             "the", "and", "for", "that", "with", "this", "from", "not", "but", "are", "was",
             "public", "private", "protected", "static", "void", "final", "class", "import",
             "return", "new", "int", "string", "boolean", "null", "true", "false", "what",
-            "where", "how", "why", "does", "which", "when", "who", "can", "you", "show", "find");
+            "where", "how", "why", "does", "which", "when", "who", "can", "you", "show", "find",
+            "would", "could", "should", "will", "have", "has", "had", "is", "were",
+            "do", "did", "about", "please", "help", "explain", "tell", "me");
 
     private final RepoManager repoManager;
     private final Map<String, String> fileContents = new HashMap<>();
@@ -122,6 +124,12 @@ public class CodeRetriever {
      * @param linesOfContext how many lines to include around each match
      */
     public List<Snippet> retrieve(String query, int maxSnippets, int linesOfContext) {
+        return retrieve(query, maxSnippets, linesOfContext, 250);
+    }
+
+    /** Retrieves relevant regions, optionally including a file explicitly named in the query. */
+    public List<Snippet> retrieve(String query, int maxSnippets, int linesOfContext,
+                                  int maxTotalLines) {
         List<Snippet> results = new ArrayList<>();
         if (query == null || query.isBlank() || fileContents.isEmpty()) {
             return results;
@@ -131,10 +139,19 @@ public class CodeRetriever {
             return results;
         }
 
+        String namedPath = findNamedFile(query);
+        Snippet namedSnippet = null;
         for (Map.Entry<String, String> entry : fileContents.entrySet()) {
             String path = entry.getKey();
             String content = entry.getValue();
             double fileScore = scoreFile(path, content, terms);
+            if (path.equals(namedPath)) {
+                int fileLines = lineCount(content);
+                namedSnippet = fileLines <= 150
+                        ? wholeFile(path, content, Math.max(0.0001, fileScore))
+                        : bestRegion(path, content, terms, 40, Math.max(0.0001, fileScore));
+                continue;
+            }
             if (fileScore <= 0) {
                 continue;
             }
@@ -144,7 +161,95 @@ public class CodeRetriever {
             }
         }
         results.sort(Comparator.comparingDouble(Snippet::getScore).reversed());
-        return results.stream().limit(Math.max(1, maxSnippets)).collect(Collectors.toList());
+        if (namedSnippet != null) {
+            results.removeIf(snippet -> snippet.getFilePath().equals(namedPath));
+            results.add(0, namedSnippet);
+        }
+
+        int remainingLines = Math.max(0, maxTotalLines);
+        int limit = Math.max(1, maxSnippets);
+        List<Snippet> bounded = new ArrayList<>();
+        for (Snippet snippet : results) {
+            if (bounded.size() >= limit || remainingLines == 0) {
+                break;
+            }
+            int lines = lineCount(snippet.getText());
+            if (lines > remainingLines) {
+                bounded.add(firstLines(snippet, remainingLines));
+                break;
+            }
+            bounded.add(snippet);
+            remainingLines -= lines;
+        }
+        return bounded;
+    }
+
+    /** Adds prior question terms for short or referential follow-up questions. */
+    public String expandQuery(String question, String previousQuestion) {
+        if (question == null || previousQuestion == null || previousQuestion.isBlank()) {
+            return question == null ? "" : question;
+        }
+        String lower = question.toLowerCase(Locale.ROOT);
+        boolean refersBack = lower.matches("(?s).*\\b(that|it|this|these|those)\\b.*")
+                || lower.matches("(?s).*\\bthe\\s+method\\b.*");
+        if (tokenise(question).stream().distinct().count() >= 4 && !refersBack) {
+            return question;
+        }
+        List<String> priorTerms = tokenise(previousQuestion);
+        if (priorTerms.isEmpty()) {
+            return question;
+        }
+        return question + " " + String.join(" ", priorTerms);
+    }
+
+    private String findNamedFile(String query) {
+        String lower = query.toLowerCase(Locale.ROOT);
+        for (String path : fileContents.keySet()) {
+            String filename = path.substring(path.lastIndexOf('/') + 1);
+            String className = filename.toLowerCase(Locale.ROOT);
+            if (className.endsWith(".java")) {
+                className = className.substring(0, className.length() - 5);
+            }
+            if (lower.contains(filename.toLowerCase(Locale.ROOT))
+                    || lower.matches("(?s).*\\b" + java.util.regex.Pattern.quote(className)
+                            + "\\b.*")) {
+                return path;
+            }
+        }
+        return null;
+    }
+
+    private Snippet wholeFile(String path, String content, double score) {
+        return numberedSnippet(path, content.split("\\n", -1), 0,
+                lineCount(content), score);
+    }
+
+    private Snippet firstLines(Snippet snippet, int maxLines) {
+        String[] lines = snippet.getText().split("\\n", -1);
+        StringBuilder text = new StringBuilder();
+        int count = Math.min(maxLines, lineCount(snippet.getText()));
+        for (int i = 0; i < count; i++) {
+            text.append(lines[i]).append('\n');
+        }
+        return new Snippet(snippet.getFilePath(), snippet.getStartLine(), text.toString(),
+                snippet.getScore());
+    }
+
+    private Snippet numberedSnippet(String path, String[] lines, int start, int count,
+                                    double score) {
+        StringBuilder text = new StringBuilder();
+        for (int i = start; i < Math.min(lines.length, start + count); i++) {
+            text.append(i + 1).append(": ").append(lines[i]).append('\n');
+        }
+        return new Snippet(path, start + 1, text.toString(), score);
+    }
+
+    private int lineCount(String text) {
+        if (text == null || text.isEmpty()) {
+            return 0;
+        }
+        String[] lines = text.split("\\n", -1);
+        return lines.length - (text.endsWith("\n") ? 1 : 0);
     }
 
     /** Scores a whole file: inverse-document-frequency weighted term hits, plus a path bonus. */
@@ -195,11 +300,8 @@ public class CodeRetriever {
             bestStart = 0;
         }
         int end = Math.min(lines.length, bestStart + window);
-        StringBuilder sb = new StringBuilder();
-        for (int i = bestStart; i < end; i++) {
-            sb.append(i + 1).append(": ").append(lines[i]).append('\n');
-        }
-        return new Snippet(path, bestStart + 1, sb.toString(), fileScore + bestHits * 0.5);
+        return numberedSnippet(path, lines, bestStart, end - bestStart,
+                fileScore + bestHits * 0.5);
     }
 
     /**

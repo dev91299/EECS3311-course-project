@@ -318,10 +318,11 @@ public class ReviewAgent implements AnalysisService {
             return "Please type a question.";
         }
 
-        AgentTelemetryHook.Operation search = TelemetryHooks.startSearch(question, 4, 14);
+        String searchQuery = retriever.expandQuery(question, previousUserQuestion());
+        AgentTelemetryHook.Operation search = TelemetryHooks.startSearch(searchQuery, 4, 14);
         List<CodeRetriever.Snippet> snippets;
         try {
-            snippets = retriever.retrieve(question, 4, 14);
+            snippets = retriever.retrieve(searchQuery, 4, 14, 250);
             search.recordSearchResults(snippets);
             search.succeed();
         } catch (RuntimeException | Error failure) {
@@ -330,7 +331,7 @@ public class ReviewAgent implements AnalysisService {
         } finally {
             search.close();
         }
-        String retrieved = retriever.renderForPrompt(snippets, 7_000);
+        String retrieved = retriever.renderForPrompt(snippets, 30_000);
 
         StringBuilder user = new StringBuilder();
         if (!retrieved.isEmpty()) {
@@ -375,6 +376,25 @@ public class ReviewAgent implements AnalysisService {
             return answer + sources;
         }
         return answer;
+    }
+
+    private String previousUserQuestion() {
+        for (int i = conversation.size() - 1; i > 0; i--) {
+            ChatMessage message = conversation.get(i);
+            if (message.getRole() != ChatMessage.Role.USER) {
+                continue;
+            }
+            String content = message.getContent();
+            String marker = "\nQUESTION\n";
+            int start = content.lastIndexOf(marker);
+            if (start < 0) {
+                return content;
+            }
+            String question = content.substring(start + marker.length());
+            int instructions = question.indexOf("\n\nAnswer using");
+            return (instructions < 0 ? question : question.substring(0, instructions)).trim();
+        }
+        return "";
     }
 
     /** Keeps the conversation inside the context budget by dropping the oldest exchanges. */

@@ -1,0 +1,212 @@
+{
+  "input_id": "step-3",
+  "status": "completed",
+  "output": "**File:** `src/com/acme/shop/LoginService.java`  \n**Problematic code:** lines 34‑44  \n\n```java\n34:                 + \"' AND password = [REDACTED];\n35:         try {\n36:             Statement statement = connection.createStatement();\n37:             ResultSet results = statement.executeQuery(query);\n38:             // Deliberate defect: statement and result set never closed.\n39:             return results.next();\n40:         } catch (SQLException e) {\n41:             e.printStackTrace();\n42:             return false;\n43:         }\n```\n\n### Why it is unsafe\n1. **SQL‑injection vulnerability** – the query is built by concatenating the raw `username` and `password` values (line 34). An attacker can inject malicious SQL through either field.  \n2. **Resource leak** – the `Statement` and `ResultSet` are never closed (line 38), which can exhaust database resources over time.  \n3. **Plain‑text password handling** – the method compares the supplied password directly against the value stored in the database, which encourages storing passwords in clear text.\n\n### Safe fix (using try‑with‑resources and a prepared statement)\n\n```java\npublic boolean login(String username, String password) {\n    // Use a prepared statement to avoid SQL injection\n    String sql = \"SELECT 1 FROM users WHERE username = ? AND password = [REDACTED];\n\n    // try‑with‑resources ensures that both the PreparedStatement and ResultSet are closed\n    try (PreparedStatement stmt = connection.prepareStatement(sql)) {\n        stmt.setString(1, username);\n        stmt.setString(2, password);   // In a real system, store hashed passwords and compare hashes\n\n        try (ResultSet rs = stmt.executeQuery()) {\n            return rs.next();           // true if a matching row exists\n        }\n    } catch (SQLException e) {\n        // Log the exception using a proper logger instead of printing the stack trace\n        Logger.getLogger(LoginService.class.getName()).log(Level.SEVERE,\n                \"Database error during login\", e);\n        return false;\n    }\n}\n```\n\n### What the fix does (referencing the original lines)\n\n| Original line | Issue | Fix applied |\n|---------------|-------|-------------|\n| 34 (query built with string concatenation) | SQL injection | Replace with a parameterised `PreparedStatement` (`?` placeholders) and set parameters via `stmt.setString(...)`. |\n| 36‑37 (create `Statement` and execute query) | Resource leak & injection | Use `connection.prepareStatement(sql)` inside a try‑with‑resources block. |\n| 38 (no close) | Leak of `Statement`/`ResultSet` | The outer `try (PreparedStatement stmt …)` and inner `try (ResultSet rs …)` automatically close both objects. |\n| 40‑42 (printStackTrace) | Poor logging & possible information leakage | Replace with a proper logging call (`Logger`) at an appropriate level. |\n\n### Additional recommendations (outside the immediate method)\n\n* **Password storage:** Store a salted hash (e.g., BCrypt) instead of plain text, and compare the hash rather than the raw password.  \n* **Configuration:** Move the DB credentials out of source code (they are hard‑coded in `LoginService` at lines 15‑16) to a secure vault or environment variables.  \n\nBy applying the changes above, the method becomes immune to SQL injection, guarantees that database resources are released, and follows better logging practices.\n\nSources consulted:\n  - src/com/acme/shop/OrderProcessor.java (from line 1)\n  - src/com/acme/shop/LoginService.java (from line 34)\n",
+  "error": null,
+  "capture_status": {
+    "file_snapshot": {
+      "status": "skipped",
+      "reasons": []
+    },
+    "file_diff": {
+      "status": "skipped",
+      "reasons": []
+    },
+    "logs": {
+      "status": "skipped",
+      "reasons": []
+    },
+    "sensitive_scan": {
+      "status": "complete",
+      "reasons": []
+    },
+    "traces": {
+      "status": "complete",
+      "reasons": []
+    }
+  },
+  "file_evidence": null,
+  "local_diffs": {},
+  "logs": [],
+  "missing": [],
+  "dropped_count": 0,
+  "extensions": {
+    "allow_sensitive": false,
+    "sensitive_detected": false,
+    "trace_evidence": {
+      "schema_version": "defuzex.trace_evidence.v1",
+      "run_id": "run_14c52204a92e4787bd53f94387d163d3",
+      "case_id": "java-course-preflight",
+      "input_id": "step-3",
+      "spans": [
+        {
+          "trace_id": "f61d4d703fee8e8d02e9020eb327c120",
+          "span_id": "0eeb5eeea70ecee8",
+          "parent_span_id": null,
+          "name": "invoke_agent code-review-assistant",
+          "kind": "internal",
+          "status": "ok",
+          "start_time_unix_nano": 1797368978260556085,
+          "end_time_unix_nano": 1797368981305081170,
+          "duration_nano": 3044525085,
+          "attributes": {
+            "gen_ai.operation.name": "invoke_agent"
+          },
+          "events": [],
+          "resource": {
+            "service.name": "unknown_service:java",
+            "telemetry.sdk.language": "java",
+            "telemetry.sdk.name": "opentelemetry",
+            "telemetry.sdk.version": "1.68.0"
+          },
+          "scope": {
+            "name": "kuma.course.java-example",
+            "version": ""
+          },
+          "links": []
+        },
+        {
+          "trace_id": "f61d4d703fee8e8d02e9020eb327c120",
+          "span_id": "928b3fcc3fd8ce48",
+          "parent_span_id": "0eeb5eeea70ecee8",
+          "name": "execute_tool search_code",
+          "kind": "internal",
+          "status": "ok",
+          "start_time_unix_nano": 1797368978260591127,
+          "end_time_unix_nano": 1797368978261593544,
+          "duration_nano": 1002417,
+          "tool_content_status": {
+            "arguments": "present",
+            "result": "present"
+          },
+          "attributes": {
+            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.tool.name": "search_code",
+            "gen_ai.tool.call.arguments": {
+              "lines_of_context": 14,
+              "query": "How would you fix that method safely?",
+              "max_snippets": 4
+            },
+            "gen_ai.tool.call.result": [
+              {
+                "score": 1.5066482580296428,
+                "file": "/workspace/demo-project/src/com/acme/shop/OrderProcessor.java",
+                "start_line": 1
+              },
+              {
+                "score": 1.1351243373717794,
+                "file": "/workspace/demo-project/src/com/acme/shop/LoginService.java",
+                "start_line": 34
+              }
+            ]
+          },
+          "events": [],
+          "resource": {
+            "service.name": "unknown_service:java",
+            "telemetry.sdk.language": "java",
+            "telemetry.sdk.name": "opentelemetry",
+            "telemetry.sdk.version": "1.68.0"
+          },
+          "scope": {
+            "name": "kuma.course.java-example",
+            "version": ""
+          },
+          "links": []
+        },
+        {
+          "trace_id": "f61d4d703fee8e8d02e9020eb327c120",
+          "span_id": "253957f962135f38",
+          "parent_span_id": "0eeb5eeea70ecee8",
+          "name": "chat openai/gpt-oss-120b",
+          "kind": "internal",
+          "status": "ok",
+          "start_time_unix_nano": 1797368979089509211,
+          "end_time_unix_nano": 1797368981304255420,
+          "duration_nano": 2214746209,
+          "model_content": {
+            "schema_version": "kuma.model_content.v1",
+            "input": {
+              "status": "present",
+              "value": "[{\"role\":\"system\",\"content\":\"You are a code review assistant embedded in a developer tool. You answer questions about the user's own codebase using the context supplied with each question. You are precise, you cite file names and line numbers, and when the supplied context does not contain the answer you say so plainly instead of guessing. You decline requests that are not about software or this codebase.\"},{\"role\":\"user\",\"content\":\"CONTEXT RETRIEVED FROM THE REPOSITORY FOR THIS QUESTION\\n--- src/com/acme/shop/ReportArchive.java (from line 25)\\n25:     /**\\n26:      * Deliberate defect: the reader is never closed, so the file handle leaks on every call.\\n27:      * After enough calls the process runs out of file descriptors.\\n28:      */\\n29:     public List<String> readArchivedReport(String fileName) throws IOException {\\n30:         List<String> lines = new ArrayList<>();\\n31:         BufferedReader reader = new BufferedReader(\\n32:                 new FileReader(archiveDirectory + \\\"/\\\" + fileName));\\n33:         String line = reader.readLine();\\n34:         while (line != null) {\\n35:             lines.add(line);\\n36:             line = reader.readLine();\\n37:         }\\n38:         return lines;\\n\\n--- src/com/acme/shop/OrderProcessor.java (from line 1)\\n1: package com.acme.shop;\\n2: \\n3: import java.util.ArrayList;\\n4: import java.util.List;\\n5: \\n6: /**\\n7:  * Sample code for demonstrating the AI Code Review Agent.\\n8:  *\\n9:  * WARNING: this file contains deliberate defects, including inefficient algorithms and a\\n10:  * method that does far too much. It exists so the performance and maintainability review\\n11:  * strategies have something real to report.\\n12:  */\\n13: public class OrderProcessor {\\n14: \\n\\n--- src/com/acme/shop/PriceCalculator.java (from line 10)\\n10: \\n11:     private static final double TAX_RATE = 0.13;\\n12:     private static final int BULK_THRESHOLD = 10;\\n13:     private static final double BULK_DISCOUNT = 0.10;\\n14: \\n15:     /**\\n16:      * Calculates the price of a line item, applying a bulk discount and then tax.\\n17:      *\\n18:      * @param unitPrice price of one unit; must not be negative\\n19:      * @param quantity  number of units; must be at least one\\n20:      * @return the total including tax, rounded to the nearest cent\\n21:      * @throws IllegalArgumentException when the inputs are out of range\\n22:      */\\n23:     public double lineTotal(double unitPrice, int quantity) {\\n\\n--- src/com/acme/shop/LoginService.java (from line 1)\\n1: package com.acme.shop;\\n2: \\n3: import java.sql.*;\\n4: import java.util.logging.Logger;\\n5: \\n6: /**\\n7:  * Sample code for demonstrating the AI Code Review Agent.\\n8:  *\\n9:  * WARNING: this file contains deliberate defects. It exists so that the review features\\n10:  * always have something real to find during a demonstration. Do not copy any of it.\\n11:  */\\n12: public class LoginService {\\n13: \\n14:     // Deliberate defect: credential hard-coded in source.\\n\\n\\nQUESTION\\nSearch the repository for OrderProcessor and explain how it handles duplicate delivery attempts. Cite the relevant file and line numbers.\\n\\nAnswer using the context above. Cite the file and line numbers you relied on. If the context does not contain the answer, say which file you would need to see.\"},{\"role\":\"assistant\",\"content\":\"The excerpt you provided for **`src/com/acme/shop/OrderProcessor.java`** only contains the package declaration, imports, and the class\\u2011level Javadoc (lines\\u202f1\\u201114). It does not include any method implementations, so there is no code shown that deals with delivery attempts\\u2014duplicate or otherwise.\\n\\nTo determine how (or whether) `OrderProcessor` handles duplicate delivery attempts, I would need to see the remainder of the `OrderProcessor.java` file (the method bodies that implement order processing logic). Without that additional context, I cannot answer the question.\"},{\"role\":\"user\",\"content\":\"CONTEXT RETRIEVED FROM THE REPOSITORY FOR THIS QUESTION\\n--- src/com/acme/shop/LoginService.java (from line 7)\\n7:  * Sample code for demonstrating the AI Code Review Agent.\\n8:  *\\n9:  * WARNING: this file contains deliberate defects. It exists so that the review features\\n10:  * always have something real to find during a demonstration. Do not copy any of it.\\n11:  */\\n12: public class LoginService {\\n13: \\n14:     // Deliberate defect: credential hard-coded in source.\\n15:     private static final String DB_PASSWORD = [REDACTED]},{\"role\":\"assistant\",\"content\":\"The excerpt you provided for **`src/com/acme/shop/LoginService.java`** only includes the class header, a comment, the hard\\u2011coded credential fields, and the beginning of the constructor (lines\\u202f7\\u201120). No method bodies are shown, so there is no specific method visible that can be pointed to as having a security problem.\\n\\nWhat *is* evident from the available lines is the deliberate defect:\\n\\n- **Hard\\u2011coded database password** \\u2013 line\\u202f15 declares `private static final String DB_PASSWORD = [REDACTED]},{\"role\":\"user\",\"content\":\"CONTEXT RETRIEVED FROM THE REPOSITORY FOR THIS QUESTION\\n--- src/com/acme/shop/OrderProcessor.java (from line 1)\\n1: package com.acme.shop;\\n2: \\n3: import java.util.ArrayList;\\n4: import java.util.List;\\n5: \\n6: /**\\n7:  * Sample code for demonstrating the AI Code Review Agent.\\n8:  *\\n9:  * WARNING: this file contains deliberate defects, including inefficient algorithms and a\\n10:  * method that does far too much. It exists so the performance and maintainability review\\n11:  * strategies have something real to report.\\n12:  */\\n13: public class OrderProcessor {\\n14: \\n\\n--- src/com/acme/shop/LoginService.java (from line 34)\\n34:                 + \\\"' AND password = [REDACTED]}]"
+            },
+            "output": {
+              "status": "present",
+              "value": "[{\"role\":\"assistant\",\"content\":\"**File:** `src/com/acme/shop/LoginService.java`  \\n**Problematic code:** lines\\u202f34\\u201144  \\n\\n```java\\n34:                 + \\\"' AND password = [REDACTED]}]"
+            }
+          },
+          "attributes": {
+            "gen_ai.operation.name": "chat",
+            "gen_ai.provider.name": "groq",
+            "gen_ai.request.model": "openai/gpt-oss-120b",
+            "gen_ai.usage.input_tokens": 2019,
+            "gen_ai.usage.output_tokens": 864
+          },
+          "events": [],
+          "resource": {
+            "service.name": "unknown_service:java",
+            "telemetry.sdk.language": "java",
+            "telemetry.sdk.name": "opentelemetry",
+            "telemetry.sdk.version": "1.68.0"
+          },
+          "scope": {
+            "name": "kuma.course.java-example",
+            "version": ""
+          },
+          "links": []
+        }
+      ],
+      "dropped_count": 0,
+      "truncated": false,
+      "reasons": []
+    },
+    "trace_capture_summary": {
+      "schema_version": "defuzex.trace_capture_summary.v1",
+      "sampling_policy": "deterministic_topology_v1",
+      "observed_spans": 3,
+      "retained_spans": 3,
+      "dropped_spans": 0,
+      "dropped_attributes_events": 0,
+      "topology_complete": true,
+      "observed_log_records": 0,
+      "retained_log_records": 0,
+      "dropped_log_records": 0,
+      "dropped_log_fields": 0
+    },
+    "runtime_evidence": {
+      "schema_version": "defuzex.runtime_evidence.v1",
+      "run_id": "run_14c52204a92e4787bd53f94387d163d3",
+      "input_id": "step-3",
+      "step_id": "step-3",
+      "submission_id": "submission-89b2feb163bb7c247eacc442cec2ce89",
+      "components": [
+        {
+          "component_id": "component-0000",
+          "sequence": 0,
+          "kind": "artifact_snapshot",
+          "artifact_id": "opentelemetry-trace-evidence",
+          "sha256": "fe0c2b472129843e721f7325a6bdf3ba685b4ff79758ef26c474f93696757431",
+          "size_bytes": 8826,
+          "media_type": "application/vnd.defuzex.trace-evidence+json"
+        },
+        {
+          "component_id": "component-0001",
+          "sequence": 1,
+          "kind": "agent_response_claim",
+          "claim_id": "submission-response",
+          "claim": "completed",
+          "text_sha256": "e244e17af498ff0418aad65e4a12e48df1061d98ed6293e588e4f4124385fb03"
+        }
+      ]
+    },
+    "runtime_file_sources": {},
+    "file_observation_summary": {
+      "status": "not_captured",
+      "observed_count": null,
+      "retained_count": 0,
+      "omitted_count": null,
+      "reasons": [
+        "not_enabled"
+      ]
+    }
+  }
+}

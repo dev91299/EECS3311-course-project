@@ -49,7 +49,8 @@ final class OpenTelemetryAgentHook implements AgentTelemetryHook {
                     result.put(new JSONObject()
                             .put("file", snippet.getFilePath())
                             .put("start_line", snippet.getStartLine())
-                            .put("score", snippet.getScore()));
+                            .put("score", snippet.getScore())
+                            .put("text", snippet.getText()));
                 }
                 span.setAttribute("gen_ai.tool.call.result", redact(result.toString()));
             }

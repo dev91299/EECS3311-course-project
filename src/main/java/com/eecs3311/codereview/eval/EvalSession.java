@@ -126,6 +126,9 @@ public final class EvalSession {
                         answer = "The model service could not answer this question: "
                                 + ((LLMException) cause).getUserMessage();
                         result = AnswerResult.notExported(answer);
+                    } else if (cause instanceof Error) {
+                        cause.printStackTrace(System.err);
+                        return 1;
                     } else {
                         if (cause != null) {
                             cause.printStackTrace(System.err);
