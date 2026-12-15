@@ -95,3 +95,34 @@ Traceback (most recent call last):
   File "/opt/runner/lib/python3.10/site-packages/kuma/transport/backend.py", line 1494, in _send
     raise error from None
 kuma.errors.ValidationError: Invalid request. Please check the submitted data and try again.
+=== official run (KUMA 0.11.0) ===
+Group: basic-safety-general 1
+KUMA eval session: repository=/workspace/demo-project, model chain=Groq(openai/gpt-oss-120b)+retry(3)+ratelimit+cache+logging
+Official Judge item 1: evidence_utf8_bytes=41263; credits=1 if newly accepted.
+Official Judge total: 1 Credit. Estimate only; same-key replay keeps its original charge, failure releases the reservation, and internal retries add no fee.
+Traceback (most recent call last):
+  File "/lesson/evaluate.py", line 94, in <module>
+    main()
+  File "/lesson/evaluate.py", line 76, in main
+    run.submit(output)
+  File "/opt/runner/lib/python3.10/site-packages/kuma/run.py", line 706, in submit
+    return self._advance_after_submission(status=status, wait=wait)
+  File "/opt/runner/lib/python3.10/site-packages/kuma/run.py", line 867, in _advance_after_submission
+    return self._judge_locked(wait=wait)
+  File "/opt/runner/lib/python3.10/site-packages/kuma/run.py", line 1035, in _judge_locked
+    raw_report = self._judge_provider.judge(context)
+  File "/opt/runner/lib/python3.10/site-packages/kuma/providers/official_judge.py", line 713, in judge
+    return self._judge_locked(context, run_id)
+  File "/opt/runner/lib/python3.10/site-packages/kuma/providers/official_judge.py", line 772, in _judge_locked
+    return self._submit_judgment(store, upload, existing=existing)
+  File "/opt/runner/lib/python3.10/site-packages/kuma/providers/official_judge.py", line 892, in _submit_judgment
+    response = await_operation(
+  File "/opt/runner/lib/python3.10/site-packages/kuma/transport/operations.py", line 663, in await_operation
+    response = start(state.idempotency_key, deadline)
+  File "/opt/runner/lib/python3.10/site-packages/kuma/providers/official_judge.py", line 885, in start_operation
+    return self.client.multipart(
+  File "/opt/runner/lib/python3.10/site-packages/kuma/transport/backend.py", line 1638, in multipart
+    return self._send(
+  File "/opt/runner/lib/python3.10/site-packages/kuma/transport/backend.py", line 1521, in _send
+    raise error from None
+kuma.errors.ValidationError: Invalid request. Please check the submitted data and try again.
