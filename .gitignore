@@ -47,3 +47,8 @@ code-review-report.*
 Thumbs.db
 *.swp
 *~
+
+# Stage 3
+course-demo/KUMA-Guide.pdf
+course-demo/java-example/target/
+course-demo/.venv/

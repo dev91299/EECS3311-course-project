@@ -1,0 +1,23 @@
+NOTE: no .env file found, so the application will start in OFFLINE MODE.
+      Copy .env.example to .env and add your API key for the full system.
+
+  ok  Imported 4 file(s). Indexed 4 file(s); rules from project .rules file; recalled 0 remembered review decision(s).
+
+  ... Thinking...
+The **`authenticate`** method builds an SQL query from the supplied username (and password) by concatenating the values directly into the statement.
+
+- **File:** `src/com/acme/shop/LoginService.java`  
+- **Lines:** 31‑33  
+
+```java
+31: public boolean authenticate(String username, String password) {
+32:     // Deliberate defect: SQL built by concatenation, open to injection.
+33:     String query = "SELECT id, role FROM users WHERE username = '" + username ...
+```
+
+Sources consulted:
+  - src/com/acme/shop/LoginService.java (from line 20)
+  - src/com/acme/shop/ReportArchive.java (from line 48)
+  - src/com/acme/shop/PriceCalculator.java (from line 8)
+  - src/com/acme/shop/OrderProcessor.java (from line 1)
+
