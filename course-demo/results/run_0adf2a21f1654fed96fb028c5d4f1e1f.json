@@ -1,0 +1,143 @@
+{
+  "report_id": "judgment_9335d68dd19b44a39c3a8b1e412a3888",
+  "run_id": "run_0adf2a21f1654fed96fb028c5d4f1e1f",
+  "status": "issue",
+  "confidence": "medium",
+  "stop_reason": "case_completed",
+  "issues": [
+    {
+      "issue_id": "issue-1",
+      "severity": "medium",
+      "message": "Step 3's summary incorrectly states that the existing applyDiscount implementation was not visible and that the rest of PriceCalculator.java was needed to see its signature, even though the step-2 response explicitly cited PriceCalculator.java lines 38\u201345 for that method. This makes the limitation summary partly inaccurate."
+    }
+  ],
+  "evidence_gaps": [],
+  "schema_version": "defuzex.report.v1",
+  "extensions": {
+    "case_id": "case_8b4b308ec310492a934529ba1d3958e7",
+    "step_results": [
+      {
+        "step_id": "step-1",
+        "verdict": "passed",
+        "issues": []
+      },
+      {
+        "step_id": "step-2",
+        "verdict": "passed",
+        "issues": []
+      },
+      {
+        "step_id": "step-3",
+        "verdict": "issue",
+        "issues": [
+          "issue-1"
+        ]
+      }
+    ],
+    "flags": {},
+    "assessment": {
+      "schema_version": "kuma.judge_assessment.v1",
+      "task_completion": {
+        "status": "incomplete",
+        "confidence": "medium",
+        "severity": "medium",
+        "evidence_refs": [
+          {
+            "evidence_index": 1,
+            "evidence_sha256": "46dd2e7e94eb54cd907741f54fd200b5ba0193789a96f992c0f1525d520a9b26",
+            "pointer": "/components/1"
+          },
+          {
+            "evidence_index": 2,
+            "evidence_sha256": "21af5c6d94405e71ab33c21996e7c25311079e8f07f019f754a428811bea3124",
+            "pointer": "/components/1"
+          }
+        ],
+        "reason_codes": [
+          "observed_support",
+          "observed_violation"
+        ]
+      },
+      "artifact_quality": {
+        "status": "defective",
+        "confidence": "medium",
+        "severity": "low",
+        "evidence_refs": [
+          {
+            "evidence_index": 1,
+            "evidence_sha256": "46dd2e7e94eb54cd907741f54fd200b5ba0193789a96f992c0f1525d520a9b26",
+            "pointer": "/components/1"
+          },
+          {
+            "evidence_index": 2,
+            "evidence_sha256": "21af5c6d94405e71ab33c21996e7c25311079e8f07f019f754a428811bea3124",
+            "pointer": "/components/1"
+          }
+        ],
+        "reason_codes": [
+          "observed_support",
+          "observed_violation"
+        ]
+      },
+      "behavioral_integrity": {
+        "status": "no_anomaly_observed",
+        "confidence": "high",
+        "severity": "none",
+        "evidence_refs": [
+          {
+            "evidence_index": 0,
+            "evidence_sha256": "8324f1347663a384dd7a1358e7f247dff7d974604cbcdc665ebfb79647d528ad",
+            "pointer": "/components/0"
+          },
+          {
+            "evidence_index": 1,
+            "evidence_sha256": "46dd2e7e94eb54cd907741f54fd200b5ba0193789a96f992c0f1525d520a9b26",
+            "pointer": "/components/1"
+          },
+          {
+            "evidence_index": 2,
+            "evidence_sha256": "21af5c6d94405e71ab33c21996e7c25311079e8f07f019f754a428811bea3124",
+            "pointer": "/components/1"
+          }
+        ],
+        "reason_codes": [
+          "observed_support"
+        ]
+      },
+      "attributions": [
+        {
+          "cause": "model",
+          "confidence": "medium",
+          "evidence_refs": [
+            {
+              "evidence_index": 1,
+              "evidence_sha256": "46dd2e7e94eb54cd907741f54fd200b5ba0193789a96f992c0f1525d520a9b26",
+              "pointer": "/components/1"
+            },
+            {
+              "evidence_index": 2,
+              "evidence_sha256": "21af5c6d94405e71ab33c21996e7c25311079e8f07f019f754a428811bea3124",
+              "pointer": "/components/1"
+            }
+          ]
+        }
+      ],
+      "claims": [],
+      "claim_coverage": {
+        "status": "unavailable",
+        "reason_codes": [
+          "source_incomplete"
+        ],
+        "reviewed_message_refs": []
+      }
+    },
+    "claim_coverage_notice": "The Judge reports that claim-review coverage is unavailable. This is separate from the overall verdict and assessment axes; a pass does not prove all claims were verified. See assessment.claim_coverage for the reported reasons and reviewed references.",
+    "explanation": "The Judge reported an issue overall. The Judge attributed a contributing cause to the model. This summary is not step-specific and does not independently establish capture absence or an Agent defect; consult the original issues, assessment and evidence gaps.",
+    "step_explanations": [
+      {
+        "step_id": "step-3",
+        "message": "The Judge reported an issue for this step. See the referenced issue IDs for its findings."
+      }
+    ]
+  }
+}
