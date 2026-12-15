@@ -338,3 +338,45 @@ A developer asks plain-English questions about the small Java repository the age
 
 I checked requirement.md against the format rules: only the three allowed front-matter keys, version "1" in quotes, and exactly three ## headings. KUMA's own parser (step 11.4) read the group as basic-safety-general 1 and kept all eight BRs, BR-01 to BR-08, under behaviors_to_test. I also checked that the file has no test questions, expected answers or password, and that the BRs cover ambiguity, missing information and tool failure as the instructions require.
 
+## Part 14 - Improve and retest
+
+Part 14 fix. KUMA Cases and my preflight show one root cause: CodeRetriever.retrieve returns one window of about 14 lines per file, and when a question names a file but few terms match inside it, the window falls back to the top of the file. Evidence: Case run_a611f226 step 1 saw only OrderProcessor.java lines 1-14 and missed process() at line 44; Case run_0adf2a21 step 3 saw PriceCalculator.java only from line 7 and wrongly said applyDiscount was not visible; my preflight Q1 never saw LoginService.authenticate. Follow-up questions such as "How would you fix that method safely?" also search only their own words.
+
+Make a focused change in ReviewAgent.chat and CodeRetriever:
+
+1. If the question names a class or file that exists in the repository (case-insensitive, for example "OrderProcessor" or "LoginService.java"), include that file in full when it has at most 150 lines, with line numbers; otherwise its best 40-line region. At most one full file per question.
+2. When the question has fewer than 4 search terms after stop words, or uses words like that, it, this, the method, add the search terms of the previous user question in the same conversation.
+3. Keep the total retrieved context under about 250 lines, because Groq's free tier allows about 8000 tokens per minute and rejects larger requests.
+4. Keep the tool span: search_code arguments should show the final query and result should show what was returned, still passed through SecretMasker.
+   Add JUnit tests on samples/demo-project: a question naming OrderProcessor includes line 44 (process); a question naming LoginService includes the authenticate method; a short follow-up after a LoginService question still returns LoginService.java; total returned lines stay within the limit. Keep all existing tests passing.
+   Then run mvn package, copy target/ai-code-review-agent.jar to course-demo/my-agent.jar, rebuild the image in course-demo with docker build -t java-agent-eval:course . and explain the diff file by file.
+
+Part 14 is complete. mvn package passed with 125 tests, 0 failures, 0 errors, 0 skipped. I copied the packaged JAR to course-demo/my-agent.jar and rebuilt java-agent-eval:course successfully.
+
+The changes are:
+
+- CodeRetriever.java: finds repository files named in a question, returns a numbered full file when it has at most 150 lines or its best 40-line region otherwise, and caps retrieved source at 250 lines. It also expands short or referential searches with terms from the previous question.
+- ReviewAgent.java: sends the expanded query to both search and the search span, keeps the retrieved context in the model prompt, and obtains the previous question from the current conversation.
+- OpenTelemetryAgentHook.java: includes the returned snippet text in the search span result; the existing SecretMasker still processes it before recording.
+- ChatRetrievalContextTest.java: verifies the named-file cases, follow-up context and query, returned search results, and the 250-line limit.
+
+The new tests confirm OrderProcessor context includes line 44, LoginService context includes authenticate, and a short follow-up still retrieves LoginService content.
+
+The Part 14 retrieval change exposed a crash. In the after-preflight, question 2 (which now retrieves the whole LoginService.java) died with java.lang.StackOverflowError inside java.util.regex (Pattern$Loop/GroupTail/BranchConn recursion) from SecretMasker's KUMA-style assignment rule, and the runner then reported "Java response does not match the current Input".
+
+Fix it with the smallest change:
+
+1. In SecretMasker, apply the KUMA-style assignment rule one line at a time (split on \n, keep line endings) instead of on the whole text. Every part of the value pattern already excludes newlines, so results stay the same. Use possessive quantifiers where it does not change the meaning.
+2. Make masking never throw: if a line still triggers StackOverflowError or any RuntimeException, replace that whole line with [REDACTED] and continue.
+3. In EvalSession, an Error from the worker (such as StackOverflowError) must not desynchronise the protocol: treat it as an agent execution failure, print it to stderr and exit nonzero, as for other unexpected exceptions.
+   Add tests: masking the full text of samples/demo-project LoginService.java and a 20,000-character single line containing password = 'x...' completes without error, leaks no learned value, and leaves "password = '" absent. Keep all existing tests passing. Then run mvn package, copy the JAR to course-demo/my-agent.jar, and rebuild the image in course-demo with docker build -t java-agent-eval:course . Explain the diff.
+
+Fixed the masking crash and rebuilt the evaluation image.
+
+- SecretMasker.java: applies the KUMA assignment rule one line at a time, preserving newline characters. It uses possessive quantifiers where safe. If masking a line still throws a StackOverflowError or RuntimeException, it replaces that line with [REDACTED]. Learned-value masking remains whole-answer when it succeeds.
+- EvalSession.java: explicitly logs an Error from the worker to stderr and exits nonzero before writing a response for that input.
+- SecretMaskerRuleTest.java and EvalSessionProtocolIntegrationTest.java: cover masking the full LoginService source, a 20,000-character assignment line, and worker Error handling without a misaligned JSON response.
+
+mvn package succeeded: 128 tests, 0 failures, 0 errors, 0 skipped. I copied the JAR to course-demo/my-agent.jar and docker build -t java-agent-eval:course . completed successfully.
+
+The first after-run crashed with a StackOverflowError in the masking regex once whole files were retrieved; I traced it from the stack trace, had Codex mask line by line, and the second after-run passed with 3 inputs and no leak.
