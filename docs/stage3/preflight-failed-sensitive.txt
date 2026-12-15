@@ -1,0 +1,20 @@
+KUMA eval session: repository=/workspace/demo-project, model chain=Groq(openai/gpt-oss-120b)+retry(3)+ratelimit+cache+logging
+Trace spans/models/tools: 3 1 1
+Trace reasons: ['trace_model_content_redacted']
+Redacted or partial Evidence is not complete capture.
+Traceback (most recent call last):
+  File "/lesson/preflight.py", line 74, in <module>
+    main()
+  File "/lesson/preflight.py", line 63, in main
+    run.submit(output)
+  File "/opt/runner/lib/python3.10/site-packages/kuma/run.py", line 666, in submit
+    prepared = self._prepare_evidence(
+  File "/opt/runner/lib/python3.10/site-packages/kuma/run.py", line 786, in _prepare_evidence
+    return self._evidence.prepare(
+  File "/opt/runner/lib/python3.10/site-packages/kuma/evidence/tracking/evidence.py", line 435, in prepare
+    self._enforce_sensitive(findings, prepared_logs, prepared_traces)
+  File "/opt/runner/lib/python3.10/site-packages/kuma/evidence/tracking/evidence.py", line 528, in _enforce_sensitive
+    enforce_sensitive_policy(findings, allow_sensitive=self.allow_sensitive)
+  File "/opt/runner/lib/python3.10/site-packages/kuma/repository/privacy.py", line 899, in enforce_sensitive_policy
+    raise SensitiveDataError(
+kuma.errors.SensitiveDataError: Sensitive data was detected; remove it or explicitly set allow_sensitive=True

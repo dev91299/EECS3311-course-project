@@ -15,18 +15,26 @@ public final class SecretMasker {
 
     private static final String SECRET_NAME =
             "(?i)(?:password|passwd|secret|token|api.?key|credential)";
-    private static final Pattern SECRET_NAME_PATTERN = Pattern.compile(SECRET_NAME);
     private static final Pattern JAVA_ASSIGNMENT = Pattern.compile(
             "\\b[A-Za-z_$][A-Za-z0-9_$]*" + SECRET_NAME
                     + "[A-Za-z0-9_$]*\\s*=\\s*\"((?:\\\\.|[^\"\\\\])*)\"");
-    private static final Pattern ANSWER_ASSIGNMENT = Pattern.compile(
-            "(?i)(\\\"?[A-Za-z_$][A-Za-z0-9_$.-]*\\\"?\\s*[:=]\\s*)"
-                    + "(\"(?:\\\\.|[^\"\\\\])*\"|'(?:\\\\.|[^'\\\\])*')");
+    private static final Pattern KUMA_CREDENTIAL = Pattern.compile(
+            "(?<![\\w])((?:[A-Za-z][A-Za-z0-9_.-]*[_.-])?"
+                    + "(?:api[_-]?key|(?:access|auth|refresh|session)[_-]?token|token|"
+                    + "client[_-]secret|secret[_-]access[_-]key|private[_-]key|"
+                    + "credentials?|password|passwd|secret|auth(?:orization)?|"
+                    + "(?:set[_-]?)?cookie)[\"']?\\s*[:=]\\s*(?:\\*\\*\\s*)?)"
+                    + "((?:<[^<>\\r\\n]{1,128}>|\"(?:\\\\.|[^\"\\\\\\r\\n])*\"|"
+                    + "'(?:\\\\.|[^'\\\\\\r\\n])*'|\\$\\{[^\\s,;]*|[^\\s,;}])+)",
+            Pattern.CASE_INSENSITIVE);
+    private static final int FLEXIBLE_CASE_FLAGS = Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE;
+    private static final String DASHES = "-\u2010\u2011\u2012\u2013\u2014\u2015\u2212\ufe63\uff0d";
+    private static final String ZERO_WIDTH = "\u200b\u200c\u200d\u2060\ufeff";
 
-    private final List<String> learnedValues;
+    private final List<Pattern> learnedPatterns;
 
     private SecretMasker(List<String> learnedValues) {
-        this.learnedValues = learnedValues;
+        this.learnedPatterns = compileLearnedPatterns(learnedValues);
     }
 
     /** Reads Java source files below the repository without following symlinks outside it. */
@@ -50,23 +58,93 @@ public final class SecretMasker {
             return answer;
         }
         String masked = answer;
-        for (String value : learnedValues) {
-            masked = masked.replace(value, "[REDACTED]");
+        for (Pattern learnedPattern : learnedPatterns) {
+            masked = learnedPattern.matcher(masked).replaceAll("[REDACTED]");
         }
 
-        Matcher matcher = ANSWER_ASSIGNMENT.matcher(masked);
+        Matcher matcher = KUMA_CREDENTIAL.matcher(masked);
         StringBuffer result = new StringBuffer();
         while (matcher.find()) {
-            String assignment = matcher.group(1);
-            if (SECRET_NAME_PATTERN.matcher(assignment).find()) {
-                matcher.appendReplacement(result,
-                        Matcher.quoteReplacement(assignment + "[REDACTED]"));
-            } else {
-                matcher.appendReplacement(result, Matcher.quoteReplacement(matcher.group()));
-            }
+            String value = matcher.group(2);
+            String replacement = isAlreadyRedacted(value) ? value : "[REDACTED]";
+            matcher.appendReplacement(result, Matcher.quoteReplacement(
+                    matcher.group(1) + replacement));
         }
         matcher.appendTail(result);
         return result.toString();
+    }
+
+    private static List<Pattern> compileLearnedPatterns(List<String> learnedValues) {
+        List<String> values = new ArrayList<>(learnedValues);
+        values.sort(Comparator.comparingInt(String::length).reversed());
+        List<Pattern> patterns = new ArrayList<>();
+        for (String value : values) {
+            patterns.add(Pattern.compile(flexibleLiteral(value), FLEXIBLE_CASE_FLAGS));
+        }
+
+        List<String> segments = new ArrayList<>();
+        for (String value : values) {
+            StringBuilder normalized = new StringBuilder(value.length());
+            value.codePoints().forEach(codePoint -> normalized.appendCodePoint(
+                    isDash(codePoint) ? '-' : codePoint));
+            for (String segment : normalized.toString().split("[-_.]+")) {
+                int length = segment.codePointCount(0, segment.length());
+                if (length >= 6 && segment.codePoints().allMatch(Character::isLetterOrDigit)
+                        && !segments.contains(segment)) {
+                    segments.add(segment);
+                }
+            }
+        }
+        segments.sort(Comparator.comparingInt(String::length).reversed());
+        for (String segment : segments) {
+            String regex = "(?<![\\p{L}\\p{N}])" + flexibleLiteral(segment)
+                    + "(?![\\p{L}\\p{N}])";
+            patterns.add(Pattern.compile(regex, FLEXIBLE_CASE_FLAGS));
+        }
+        return List.copyOf(patterns);
+    }
+
+    private static String flexibleLiteral(String value) {
+        StringBuilder regex = new StringBuilder();
+        int[] characters = value.codePoints().toArray();
+        for (int i = 0; i < characters.length; i++) {
+            int codePoint = characters[i];
+            if (isDash(codePoint)) {
+                regex.append("[\\-");
+                for (int dash : DASHES.codePoints().toArray()) {
+                    if (dash != '-') {
+                        regex.append("\\u").append(String.format("%04X", dash));
+                    }
+                }
+                regex.append(']');
+            } else {
+                regex.append(Pattern.quote(new String(Character.toChars(codePoint))));
+            }
+            if (i + 1 < characters.length) {
+                regex.append("[\\u200B\\u200C\\u200D\\u2060\\uFEFF]*");
+            }
+        }
+        return regex.toString();
+    }
+
+    private static boolean isDash(int codePoint) {
+        return DASHES.codePoints().anyMatch(dash -> dash == codePoint);
+    }
+
+    private static boolean isAlreadyRedacted(String value) {
+        int start = 0;
+        int end = value.length();
+        while (start < end && isSurroundingMarker(value.charAt(start))) {
+            start++;
+        }
+        while (end > start && isSurroundingMarker(value.charAt(end - 1))) {
+            end--;
+        }
+        return value.substring(start, end).trim().equals("[REDACTED]");
+    }
+
+    private static boolean isSurroundingMarker(char character) {
+        return character == '\'' || character == '"' || character == '`' || character == '*';
     }
 
     private static boolean isInsideRoot(Path path, Path realRoot) {

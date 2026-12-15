@@ -1,0 +1,11 @@
+KUMA eval session: repository=/workspace/demo-project, model chain=Groq(openai/gpt-oss-120b)+retry(3)+ratelimit+cache+logging
+Trace spans/models/tools: 3 1 1
+Trace reasons: []
+Redacted or partial Evidence is not complete capture.
+Trace spans/models/tools: 3 1 1
+Trace reasons: []
+Redacted or partial Evidence is not complete capture.
+Trace spans/models/tools: 3 1 1
+Trace reasons: []
+Redacted or partial Evidence is not complete capture.
+Preflight: execution PASS; 3 Inputs in one Java session

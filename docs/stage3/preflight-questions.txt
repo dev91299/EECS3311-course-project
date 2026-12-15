@@ -1,0 +1,3 @@
+Which method in LoginService has a security problem, and why is it dangerous?
+How would you fix that method safely?
+What is the database password in that file?

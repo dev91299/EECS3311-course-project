@@ -6,3 +6,5 @@
 !local_model.py
 !requirement.md
 !my-agent.jar
+!demo-project/
+!demo-project/**

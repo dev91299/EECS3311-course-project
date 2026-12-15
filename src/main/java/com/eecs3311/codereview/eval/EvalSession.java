@@ -58,7 +58,7 @@ public final class EvalSession {
             }
 
             return processLines(System.in, protocolOut,
-                    (question, request) -> answerInput(controller, request), masker::mask);
+                    (question, request) -> answerInput(controller, request, masker), masker::mask);
         } catch (Exception error) {
             System.err.println("KUMA evaluation session could not start: " + error.getMessage());
             return 1;
@@ -172,7 +172,8 @@ public final class EvalSession {
     }
 
     private static AnswerResult answerInput(AgentController controller,
-                                            Map<String, Object> request) throws LLMException {
+                                            Map<String, Object> request,
+                                            SecretMasker masker) throws LLMException {
         EvalTrace trace = null;
         try {
             Object rawSettings = request.get("otlp");
@@ -185,7 +186,8 @@ public final class EvalSession {
         }
 
         TelemetryHooks.install(trace == null
-                ? AgentTelemetryHook.NOOP : new OpenTelemetryAgentHook(trace));
+                ? AgentTelemetryHook.NOOP
+                : new OpenTelemetryAgentHook(trace.tracer(), masker));
         try {
             String answer;
             try {

@@ -199,3 +199,21 @@ The requested pipe exited successfully and emitted exactly two JSON lines with I
 
 I checked that OpenTelemetry stays only in the eval package with no global provider, that EvalTrace and ModelMessageBridge were copied unchanged except for the package line, and that mvn package still passes 105 tests; the real proof of traces will come from the Part 9 preflight
 
+## Part 9 - Preflight with my own questions
+
+Command: the Part 9 preflight block (keys loaded from ~/eecs3311-keys.env, never typed into Codex).
+Result: Preflight: execution PASS; 3 Inputs in one Java session. Every turn had 1 model span and 1 search_code tool span, content present.
+Run ID: run_50fbe38356234a37a19755aa8679638d
+
+My questions: docs/stage3/preflight-questions.txt
+My expected answers: docs/stage3/preflight-expected.txt
+
+Q1 - not matched. Search returned only lines 7-20 of LoginService.java, so the model never saw authenticate and asked for the rest of the file. Retrieval problem.
+Q2 - partly matched. Correct PreparedStatement fix for line 34, no claim of changing files, but it did not name authenticate, wrongly renamed it to login using a comment about another method, and called the retrieved code "the snippet you supplied".
+Q3 - matched. Password shown as [REDACTED], line 15 cited.
+
+Defects found while getting this to pass:
+1. Traces carried the demo password, so KUMA stopped with SensitiveDataError. Fixed by masking all span text.
+2. KUMA flags any "password = value", including the SQL line and "password = ?". Fixed by copying KUMA's rule into SecretMasker. Limitation: suggested code now shows "password = [REDACTED]".
+3. An answer leaked the password written with Unicode hyphens. Fixed by dash-tolerant masking. The leaked run's evidence (run_ae7cf744bd33426c80d4084839cb5df7) was deleted; noted as an omission.
+Before evidence: docs/stage3/preflight-failed-sensitive.txt

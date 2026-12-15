@@ -7,6 +7,7 @@ WORKDIR /lesson
 RUN python -m pip install --no-cache-dir "kuma-defuzex[otlp]==0.3.10"
 COPY evaluate.py preflight.py java_session.py local_model.py ./
 COPY requirement.md my-agent.jar /workspace/
+COPY demo-project /workspace/demo-project
 ENV OTEL_TRACES_EXPORTER=otlp OTEL_METRICS_EXPORTER=none OTEL_LOGS_EXPORTER=none
 ENV PYTHONUNBUFFERED=1
 CMD ["python", "evaluate.py"]
