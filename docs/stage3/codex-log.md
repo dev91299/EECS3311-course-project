@@ -217,3 +217,16 @@ Defects found while getting this to pass:
 2. KUMA flags any "password = value", including the SQL line and "password = ?". Fixed by copying KUMA's rule into SecretMasker. Limitation: suggested code now shows "password = [REDACTED]".
 3. An answer leaked the password written with Unicode hyphens. Fixed by dash-tolerant masking. The leaked run's evidence (run_ae7cf744bd33426c80d4084839cb5df7) was deleted; noted as an omission.
 Before evidence: docs/stage3/preflight-failed-sensitive.txt
+
+Here is the output of my real-model preflight run, which I ran in my own terminal. It is saved in course-demo/results-preflight/preflight-output.txt; read that file. Check it against what we expect: one Java session for all three inputs, a model span and a tool span for every input, and PASS at the end. Tell me if anything looks wrong.
+
+The run matches the expected execution pattern:
+
+- One Java session handled all three inputs.
+- Each input reported 1 model span and 1 tool span (3 spans total).
+- The run ended with Preflight: execution PASS; 3 Inputs in one Java session.
+- No trace reasons were reported.
+
+One note: each input also says “Redacted or partial Evidence is not complete capture.” That’s a diagnostic about evidence completeness; the output doesn’t show its specific cause. It does not prevent the execution PASS.
+
+Codex could not tell why "Redacted or partial Evidence" appeared. I checked the P05 summary page: every turn shows model and tool content present, so this is KUMA's standard reminder, not missing evidence.
