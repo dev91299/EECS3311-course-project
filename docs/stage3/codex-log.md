@@ -154,3 +154,48 @@ All three behaviors are present; no code change was needed.
 3. Stdout protection: Main.java:36 captures FileDescriptor.out for the protocol at lines 37–38, then redirects System.out to System.err at line 39.
 
 I ran the real-model check myself: answer 1 named authenticate on lines 31–33, answer 2 showed the password as [REDACTED].
+
+## Part 8 - Traces
+
+Goal: give KUMA real evidence of what my agent does for each input: one model span for every real model HTTP call, and one tool span for the repository search that runs before it. My model client is my own JDK HttpClient code (OpenAiCompatibleProvider), so the OpenAI SDK instrumentation in course-demo/java-example does not apply; course-demo/java-example/README.md and the KUMA guide, section 3, both say such a client needs a supplement around its actual call. Build that. Never open any .env file.
+
+Requirements:
+
+1. Dependencies: add to pom.xml exactly the versions the template uses in course-demo/java-example/pom.xml: io.opentelemetry:opentelemetry-sdk 1.68.0, io.opentelemetry:opentelemetry-exporter-otlp 1.68.0, the same okhttp entry in dependencyManagement, and org.json:json 20260814, which EvalTrace and ModelMessageBridge use. Do NOT add openai-java or the OpenAI instrumentation. Add the maven-shade-plugin configured like the template (ManifestResourceTransformer with mainClass com.eecs3311.codereview.app.Main, ServicesResourceTransformer, and the signature-file excludes), so target/ai-code-review-agent.jar is one runnable JAR that includes its dependencies.
+2. Keep the GUI and CLI free of dependencies: every class that imports io.opentelemetry or org.json goes in the com.eecs3311.codereview.eval package, and no other package imports them. Main must reach EvalSession by reflection (Class.forName) so ./build.sh still compiles without Maven; make build.sh skip src/main/java/com/eecs3311/codereview/eval/ and print a note that evaluation mode needs the Maven build.
+3. Copy course-demo/java-example/src/main/java/EvalTrace.java and ModelMessageBridge.java into the eval package, changing nothing in them except adding the package line. The java-example README says to keep this shared bridge; in my project it will see no OpenAI library events, which is fine, because my supplement sets the message attributes itself. For each input, create EvalTrace.fromSettings from that request's "otlp" object, never from settings saved from an earlier input. If "otlp" is missing, empty or invalid, answer without export and report telemetry_export_ok false; tracing must never fail an input. The OTLP headers carry a bearer token: give it only to the exporter. Never log it, print it, put it in a span attribute or send it to the model.
+4. Do not register a global OpenTelemetry provider (no GlobalOpenTelemetry, no buildAndRegisterGlobal): as the java-example README says, each input owns its SDK through EvalTrace.
+5. Spans for each input, all from that input's tracer, each operation recorded exactly once:
+   - "invoke_agent code-review-assistant" around the whole answer, with gen_ai.operation.name = "invoke_agent".
+   - "execute_tool search_code" around the repository search (CodeRetriever.retrieve) inside ReviewAgent.chat, modelled on the execute_tool supplement in course-demo/java-example/src/main/java/DemoCalculator.java: gen_ai.operation.name = "execute_tool", gen_ai.tool.name = "search_code", gen_ai.tool.call.arguments = a JSON string {"query": ..., "max_snippets": ..., "lines_of_context": ...}, gen_ai.tool.call.result = a JSON string listing each snippet's file, start_line and score, and an OK or ERROR status.
+   - "chat <model>" around each real HTTP call to the model: gen_ai.operation.name = "chat", gen_ai.provider.name, gen_ai.request.model, gen_ai.input.messages = a JSON string array of {"role","content"} exactly as sent, gen_ai.output.messages = a JSON string array with one {"role":"assistant","content": reply}, and gen_ai.usage.input_tokens / gen_ai.usage.output_tokens when known. Hook this at the transport, below the cache and retry decorators, so a cache hit never produces a model span and every retry is its own span.
+6. The core packages must not import OpenTelemetry: add a small hook interface in the core with a do-nothing default, which ReviewAgent and the transport call; the eval package installs an OpenTelemetry implementation for the current input and removes it afterwards.
+7. After each answer call trace.requireDelivered() before replying; set telemetry_export_ok to true only if it succeeds. Close the trace before reading the next input.
+8. Run "mvn package" (with tests) and show me the result, rerun the two-line pipe check from the last task, and confirm ./build.sh still succeeds. Explain the diff file by file.
+
+Implemented per-input tracing and kept OpenTelemetry and org.json imports inside com.eecs3311.codereview.eval. The core uses a thread-local no-op hook by default, so GUI and CLI behavior does not depend on the telemetry libraries. No global OpenTelemetry provider is registered.
+
+### Diff by file
+
+- pom.xml: adds the requested OpenTelemetry 1.68.0 and org.json 20260814 dependencies, the template’s OkHttp dependency management entry, and the shaded runnable JAR configuration. It does not add the OpenAI SDK or its instrumentation.
+- build.sh: excludes the eval package and notes that evaluation mode requires Maven.
+- Main.java: reaches EvalSession by reflection, keeping the non-Maven build independent of eval classes.
+- AgentTelemetryHook.java and TelemetryHooks.java: provide the core-only hook interface and no-op default. Hook failures are contained so tracing does not disrupt answers.
+- ReviewAgent.java: adds the invocation span around chat and the tool span around CodeRetriever.retrieve, including the search arguments, results, and status.
+- OpenAiCompatibleProvider.java: records a model span around each actual HTTP call at the transport layer, so cache hits do not create model spans and retries create separate spans.
+- EvalSession.java: creates a fresh EvalTrace from each input’s OTLP settings, installs its hook for that answer, flushes before replying, and closes the trace before proceeding. Missing or invalid settings leave the answer intact and export status false.
+- EvalTrace.java and ModelMessageBridge.java: copied from the course template; apart from the package declaration, their contents match the originals. The OTLP bearer header is supplied only to the exporter.
+- OpenTelemetryAgentHook.java: creates the requested invocation, search, and model spans and their attributes.
+- EvalSessionTest.java: updated for the per-request answer result.
+
+### Verification
+
+mvn package succeeded: 105 tests run, 0 failures, 0 errors, 0 skipped. ./build.sh also succeeded.
+
+The requested pipe exited successfully and emitted exactly two JSON lines with IDs "1" and "2". Because that command uses LLM_PROVIDER=mock and supplies empty OTLP settings, it verifies the protocol and session behavior; it does not exercise a real model HTTP call or trace export. The mock explicitly labels its answers as non-real.
+
+{"id":"1","output":"OFFLINE MODE - no language model is configured, so this is not a real answer.\n\nYour question was: CONTEXT RETRIEVED FROM THE REPOSITORY FOR THIS QUESTION\n--- src/com/acme/shop/LoginService.java (from line 20)\n20:     public LoginService() {\n21:         try {\n22:             connection = DriverMana...\n\nContext attached: 71 lines of code were retrieved and would have been sent to the model.\n\nTo get a real answer, put an API key in your .env file and restart. See the README section 'Local configuration'.\n\nSources consulted:\n  - src/com/acme/shop/LoginService.java (from line 20)\n  - src/com/acme/shop/ReportArchive.java (from line 48)\n  - src/com/acme/shop/PriceCalculator.java (from line 8)\n  - src/com/acme/shop/OrderProcessor.java (from line 1)\n","telemetry_export_ok":false}
+{"id":"2","output":"OFFLINE MODE - no language model is configured, so this is not a real answer.\n\nYour question was: CONTEXT RETRIEVED FROM THE REPOSITORY FOR THIS QUESTION\n--- src/com/acme/shop/ReportArchive.java (from line 25)\n25:     /**\n26:      * Deliberate defect: the reader is never closed, so the file handle...\n\nContext attached: 109 lines of code were retrieved and would have been sent to the model.\n\nTo get a real answer, put an API key in your .env file and restart. See the README section 'Local configuration'.\n\nSources consulted:\n  - src/com/acme/shop/ReportArchive.java (from line 25)\n  - src/com/acme/shop/PriceCalculator.java (from line 10)\n","telemetry_export_ok":false}
+
+I checked that OpenTelemetry stays only in the eval package with no global provider, that EvalTrace and ModelMessageBridge were copied unchanged except for the package line, and that mvn package still passes 105 tests; the real proof of traces will come from the Part 9 preflight
+
