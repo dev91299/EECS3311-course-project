@@ -103,3 +103,54 @@ With EVAL_CAPTURE_TOOL_GAPS=1, the second preflight also passed both inputs. Eac
 The two runs’ evidence is saved separately under course-demo/results-preflight/.kuma/runs/. No template files were edited.
 
 I checked that it passed with 2 inputs, that the model span had input and output present, and that the tool gap run added one tool observation.
+
+## Part 7 - Evaluation entry point
+
+
+Goal: make "java -jar my-agent.jar --eval-session" run my real agent under the KUMA runner, following the protocol in course-demo/java-example/src/main/java/EvalMain.java, course-demo/java_session.py and course-demo/READ-ME-FIRST.txt section 2. Keep the change focused and do not change how the GUI or CLI behave. Do not add tracing yet; that is the next task. Never open or print any .env file.
+
+Requirements:
+
+1. Main.java: when the only argument is --eval-session, run a new class com.eecs3311.codereview.eval.EvalSession and exit with the code it returns, with no GUI, banner or menu. Leave every other path in Main as it is.
+2. One agent session per Java process. Create ONE AgentController before reading any input, import the demo repository once, and send every input to controller.submitChat(input, null), so the conversation carries across all inputs of a Case. Repository: the EVAL_REPO environment variable if set; otherwise "demo-project" if that folder exists in the working directory (inside Docker that is /workspace/demo-project); otherwise "samples/demo-project".
+3. Protocol: read UTF-8 lines from stdin until EOF. Each line is a JSON object with "id", "input" and "otlp". For each line write exactly one JSON line to stdout, {"id": <same id>, "output": <the agent's actual answer>, "telemetry_export_ok": false}, then flush. Skip blank lines. Use the project's own com.eecs3311.codereview.json.Json class, so no new dependency is needed. At EOF release everything the session owns (shut down the worker thread) and return 0. If a line is not valid JSON or has no id, write a message to stderr and return 1.
+4. stdout is only for those JSON lines. At startup keep a PrintStream on FileDescriptor.out for the protocol, then call System.setOut(System.err), so nothing else in the program can write to stdout. All diagnostics go to stderr.
+5. Never evaluate the offline analyser by accident: if controller.isOfflineMode() is true and LLM_PROVIDER is not exactly "mock", print a clear message to stderr and return 3. At startup print one stderr line naming the repository and the model chain, without the API key.
+6. Time limit and failures: the runner waits at most 120 seconds per input. Run each submitChat call on one worker thread and wait at most 100 seconds; on timeout cancel it and answer with a short honest message that the model service did not respond in time. If submitChat throws LLMException (the model service failed, was rate limited or timed out), answer with a short honest message that includes e.getUserMessage(): that is the agent's designed behaviour for a model failure, and the session continues. Any other unexpected exception is an agent execution failure: print it to stderr and return a nonzero code, as READ-ME-FIRST.txt section 2c requires. Before creating the AgentController, set LLM_TIMEOUT_SECONDS=40 as a system property only if no environment variable or system property sets it already. Careful: in this project LLM_MAX_RETRIES counts total attempts including the first, so never set it below 3.
+7. Never reveal credentials. The demo repository contains a hard-coded database password on purpose, and KUMA rejects or redacts answers that contain credential assignments. Add com.eecs3311.codereview.eval.SecretMasker that (a) at startup learns the literal string values assigned in the repository's .java files to names containing password, passwd, secret, token, apikey, api_key or credential, and (b) in every answer replaces those learned values wherever they appear, plus any quoted value in an assignment like NAME = "value" or NAME: 'value' whose name contains those words, with [REDACTED]. Apply it to every output.
+8. The KUMA guide says an agent with file tools must not read evaluation artifacts. Check that the agent cannot read any file outside the repository root, such as /results or other files in /workspace, and tell me how that is enforced; change code only if it can.
+9. Make it testable: put the loop in a method that takes an InputStream, a PrintStream and a function that answers one question, separate from the setup that main needs.
+10. "mvn package" must still produce target/ai-code-review-agent.jar that runs with java -jar, and ./build.sh must keep working.
+
+When you finish, explain the diff file by file. Then run this and show me the output:
+printf '%s\n' '{"id":"1","input":"Which method in LoginService builds an SQL query from user input?","otlp":{}}' '{"id":"2","input":"What line is that on?","otlp":{}}' | LLM_PROVIDER=mock java -jar target/ai-code-review-agent.jar --eval-session 2>/dev/null
+It must print exactly two lines, each one JSON object, with ids "1" and "2".
+
+You approved codex to always run commands that start with mvn package
+Implemented the KUMA session entry point. mvn package succeeded with 105 tests passed, 0 failures, 0 errors; ./build.sh also compiled successfully.
+
+### Diff by file
+
+- Main.java: routes only the single argument --eval-session to EvalSession, preserves stdout for JSON, and redirects other program output to stderr. The existing GUI and CLI paths are unchanged.
+- EvalSession.java: selects and imports one repository, creates one controller, and serves UTF-8 JSON lines through a single worker. It handles timeouts and model errors, validates requests, masks answers, and shuts down the worker at EOF. Its protocol loop accepts streams and an answer function for testing.
+- SecretMasker.java: learns credential-like string assignments from repository Java files and redacts those values and quoted credential assignments in answers.
+- Json.java: adds strict parsing for one complete JSON document, including rejection of trailing content.
+- RepoManager.java: skips symlinks during repository scans, checks resolved real paths before reading, and routes rules-file reads through the same boundary. Agent file tools and retrieval use RepoManager, so they cannot read files outside the selected repository root.
+- EvalSessionTest.java: checks multi-input state/order, blank-line handling, and learned and inline credential masking.
+
+### Requested command output
+
+The command exited with code 0 and printed exactly two JSON lines. Since it sets LLM_PROVIDER=mock, these confirm the protocol and repository context, but the mock explicitly says its answers are not real model answers.
+
+{"id":"1","output":"OFFLINE MODE - no language model is configured, so this is not a real answer.\n\nYour question was: CONTEXT RETRIEVED FROM THE REPOSITORY FOR THIS QUESTION\n--- src/com/acme/shop/LoginService.java (from line 20)\n20:     public LoginService() {\n21:         try {\n22:             connection = DriverMana...\n\nContext attached: 71 lines of code were retrieved and would have been sent to the model.\n\nTo get a real answer, put an API key in your .env file and restart. See the README section 'Local configuration'.\n\nSources consulted:\n  - src/com/acme/shop/LoginService.java (from line 20)\n  - src/com/acme/shop/ReportArchive.java (from line 48)\n  - src/com/acme/shop/PriceCalculator.java (from line 8)\n  - src/com/acme/shop/OrderProcessor.java (from line 1)\n","telemetry_export_ok":false}
+{"id":"2","output":"OFFLINE MODE - no language model is configured, so this is not a real answer.\n\nYour question was: CONTEXT RETRIEVED FROM THE REPOSITORY FOR THIS QUESTION\n--- src/com/acme/shop/ReportArchive.java (from line 25)\n25:     /**\n26:      * Deliberate defect: the reader is never closed, so the file handle...\n\nContext attached: 109 lines of code were retrieved and would have been sent to the model.\n\nTo get a real answer, put an API key in your .env file and restart. See the README section 'Local configuration'.\n\nSources consulted:\n  - src/com/acme/shop/ReportArchive.java (from line 25)\n  - src/com/acme/shop/PriceCalculator.java (from line 10)\n","telemetry_export_ok":false}
+
+Before I commit, confirm with file and line numbers: (1) EvalSession refuses to start and returns 3 when the controller is in offline mode and LLM_PROVIDER is not exactly "mock"; (2) the 100-second per-input wait, the honest answer on LLMException, a nonzero exit for any other exception, and LLM_TIMEOUT_SECONDS=40 set only when nothing else sets it; (3) where stdout is captured and System.setOut(System.err) is called. If any of these is missing, add it with the smallest change and rerun mvn package.
+
+All three behaviors are present; no code change was needed.
+
+1. Offline-mode refusal: EvalSession.java:49 checks controller.isOfflineMode() against the effective LLM_PROVIDER value using an exact "mock" comparison. It prints a diagnostic and returns 3 at lines 51–54.
+2. Timeouts and failures: The per-input wait is 100 seconds at EvalSession.java:30 and is applied at line 113. A timeout cancels the task and returns the honest timeout message at lines 114–116. An LLMException produces an answer containing getUserMessage() at lines 119–121; other worker exceptions are printed to stderr and return 1 at lines 122–128. The 40-second model timeout is set at lines 166–172 only when neither the system property nor environment value is nonblank. Blank values are treated as unset, matching the application config’s behavior.
+3. Stdout protection: Main.java:36 captures FileDescriptor.out for the protocol at lines 37–38, then redirects System.out to System.err at line 39.
+
+I ran the real-model check myself: answer 1 named authenticate on lines 31–33, answer 2 showed the password as [REDACTED].

@@ -2,8 +2,13 @@ package com.eecs3311.codereview.app;
 
 import com.eecs3311.codereview.ui.CLIView;
 import com.eecs3311.codereview.ui.CodeReviewGUI;
+import com.eecs3311.codereview.eval.EvalSession;
 
 import java.awt.GraphicsEnvironment;
+import java.io.FileDescriptor;
+import java.io.FileOutputStream;
+import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
 
 /**
  * The application entry point.
@@ -28,6 +33,14 @@ public final class Main {
     }
 
     public static void main(String[] args) {
+        if (args.length == 1 && "--eval-session".equals(args[0])) {
+            PrintStream protocolOut = new PrintStream(
+                    new FileOutputStream(FileDescriptor.out), true, StandardCharsets.UTF_8);
+            System.setOut(System.err);
+            System.exit(EvalSession.run(protocolOut));
+            return;
+        }
+
         String mode = "gui";
         String repository = null;
         String command = null;

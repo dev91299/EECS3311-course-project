@@ -44,6 +44,22 @@ public final class Json {
         return value;
     }
 
+    /** Parses exactly one JSON document, rejecting any non-whitespace trailing content. */
+    public static Object parseStrict(String text) {
+        if (text == null) {
+            throw new IllegalArgumentException("JSON input is null");
+        }
+        Json parser = new Json(text);
+        parser.skipWhitespace();
+        Object value = parser.readValue();
+        parser.skipWhitespace();
+        if (parser.pos != parser.src.length()) {
+            throw new IllegalArgumentException("Unexpected content after JSON value at position "
+                    + parser.pos);
+        }
+        return value;
+    }
+
     /**
      * Parses text that is expected to be a JSON object, returning an empty map on failure.
      * LLMs frequently wrap JSON in markdown fences or add prose around it, so this method

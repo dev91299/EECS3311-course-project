@@ -106,6 +106,9 @@ public class RepoManager {
         }
         for (Path entry : entries) {
             String name = entry.getFileName().toString();
+            if (Files.isSymbolicLink(entry)) {
+                continue;
+            }
             if (Files.isDirectory(entry)) {
                 if (IGNORED_DIRECTORIES.contains(name) || name.startsWith(".")) {
                     continue;
@@ -176,6 +179,15 @@ public class RepoManager {
         if (rootPath != null && !resolved.startsWith(rootPath)) {
             throw new IOException("Refused: '" + filePath
                     + "' is outside the imported repository.");
+        }
+        if (rootPath != null) {
+            Path realRoot = rootPath.toRealPath();
+            Path realFile = resolved.toRealPath();
+            if (!realFile.startsWith(realRoot)) {
+                throw new IOException("Refused: '" + filePath
+                        + "' resolves outside the imported repository.");
+            }
+            return realFile;
         }
         return resolved;
     }
@@ -328,13 +340,13 @@ public class RepoManager {
             return "";
         }
         for (String candidate : new String[]{".rules", ".codereview-rules", "CONVENTIONS.md"}) {
-            Path path = rootPath.resolve(candidate);
-            if (Files.isReadable(path)) {
-                try {
+            try {
+                Path path = resolveInsideRoot(candidate);
+                if (Files.isReadable(path)) {
                     return Files.readString(path, StandardCharsets.UTF_8);
-                } catch (IOException ignored) {
-                    // fall through to the next candidate
                 }
+            } catch (IOException ignored) {
+                // Fall through to the next candidate; repository rules are optional.
             }
         }
         return "";
