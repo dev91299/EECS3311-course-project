@@ -351,11 +351,19 @@ public class ReviewAgent implements AnalysisService {
                     + "would need to see.");
         }
 
+        List<ChatMessage> previousConversation = new ArrayList<>(conversation);
         conversation.add(ChatMessage.user(user.toString()));
         trimConversation();
 
-        String answer = LLMClient.getInstance()
-                .sendConversation(conversation, "chat-assistant", 0.3);
+        String answer;
+        try {
+            answer = LLMClient.getInstance()
+                    .sendConversation(conversation, "chat-assistant", 0.3);
+        } catch (LLMException failure) {
+            conversation.clear();
+            conversation.addAll(previousConversation);
+            throw failure;
+        }
         conversation.add(ChatMessage.assistant(answer));
 
         if (!snippets.isEmpty()) {

@@ -230,3 +230,56 @@ The run matches the expected execution pattern:
 One note: each input also says “Redacted or partial Evidence is not complete capture.” That’s a diagnostic about evidence completeness; the output doesn’t show its specific cause. It does not prevent the execution PASS.
 
 Codex could not tell why "Redacted or partial Evidence" appeared. I checked the P05 summary page: every turn shows model and tool content present, so this is KUMA's standard reminder, not missing evidence.
+
+## Part 10 - Tests
+
+Stage 3 needs automated JUnit 5 tests for the important deterministic parts of my project: normal behaviour, boundaries, invalid inputs and error handling, plus integration tests where components work together. Keep all existing tests. Add new test classes under src/test/java. No network and no real model: use a stub LLMProvider (see LlmLayerTest) or LLMClient.setProviderForTesting, and samples/demo-project as test data. Each test must finish in under a second; never wait out a real 60-second rate-limit window.
+
+Cover at least:
+
+1. EvalSession protocol (integration): run the testable loop with a stub answerer over in-memory streams. Two requests give exactly two JSON lines, ids in order, nothing else; blank lines are skipped; a malformed line returns exit code 1; EOF returns 0; an answerer that throws produces an honest error message instead of ending the session.
+2. Conversation state (integration): with a stub provider, ask two questions through AgentController.submitChat and assert the second request sent to the model contains the first question and its answer. Then make the provider fail once and assert the unanswered question is NOT left in the conversation afterwards. If this exposes a defect, fix ReviewAgent.chat with the smallest change and tell me what was wrong.
+3. SecretMasker: masks the demo project's password both as an assignment and when the bare value appears in prose; leaves ordinary text and the plain word "password" alone; handles null and empty input.
+4. Tool argument validation: ReadFileTool and the other agent tools return an error message, without throwing, for a missing argument, an unknown file, a path containing ../ and an absolute path outside the repository.
+5. Storing and retrieving records: AgentMemory records a decision and a new instance attached to the same repository loads it back from disk; a corrupted memory file does not crash it.
+6. RetryingProvider with a stub: with maxAttempts 3 the stub is called exactly 3 times; non-retryable errors are not retried; a retry-after hint is honoured (use tiny values).
+7. CodeRetriever on samples/demo-project: the query "password" ranks LoginService.java first; an empty query returns nothing.
+8. Calculating totals: ReviewReport (getTotalIssues, aggregateItems), UsageStats (token totals, average latency, estimateCostUsd) and FileNode (getTotalFiles, getTotalDirectories, getTotalSizeBytes) already have tests for normal values. Add the boundaries: an empty report gives 0 for the total and for every status and severity; with no recorded calls the average latency is 0 rather than a division error and the cost is 0; an empty directory counts 0 files, 1 directory and 0 bytes.
+
+Then run "mvn test" and give me: tests run, passed, failed and skipped; a coverage summary table listing every test class, old and new, with the class and behaviour it covers and the kinds of case it checks (normal, boundary, invalid input, error handling, integration); and a list of any defects the tests found and how you fixed each one.
+
+• Context compacted · 48s
+## Test result
+
+mvn test passed: 123 tests run, 123 passed, 0 failed, 0 errors, 0 skipped. The new tests use stubs and local sample data; they make no network calls. The retry-after test uses a tiny hint and completed in under a second.
+
+## Coverage by test class
+
+| Test class | Behavior covered | Cases |
+|---|---|---|
+| AgentToolsValidationTest | Tool argument handling and repository path rejection | Invalid input, error handling |
+| CommandHistoryTest | Triage commands, undo, redo, and history | Normal, boundary, integration |
+| ConversationStateTest | AgentController.submitChat carries successful turns and drops a failed turn | Integration, error handling |
+| EmptyTotalsTest | Empty report, usage, and directory totals | Boundary |
+| EvalSessionTest | JSON-line processing, blank-line skipping, answer masking | Normal, boundary |
+| EvalSessionProtocolIntegrationTest | Ordered JSON responses, model failure response, malformed input, EOF | Integration, invalid input, error handling |
+| ExporterAndDiffTest | Export formats, unreadable destination, and diff behavior | Normal, boundary, error handling |
+| FileNodeTest | Tree counts, lookup, flattening, rendering | Normal, invalid lookup |
+| JsonTest | Parsing, serialization, nesting, malformed input | Normal, boundary, invalid input |
+| LearnedValueNormalizationTest | Learned-secret matching across normalized variants | Boundary, invalid input |
+| LlmLayerTest | Provider decorators, retries, caching, usage, prompts, strategies, mock provider | Normal, boundary, error handling |
+| MemoryAndRetrievalTest | Memory persistence/corruption and sample-repo search ranking | Integration, boundary, error handling |
+| ObserverAndReportTest | Observer notifications, report aggregation, sorting, and deltas | Normal, boundary, error handling, integration |
+| RetryingProviderBoundaryTest | Attempt limit, non-retryable failure, small retry-after hint | Boundary, error handling |
+| SecretMaskerRuleTest | Assignment and prose masking; ordinary words and empty inputs | Normal, boundary |
+| SeverityTest | Severity parsing, synonyms, defaults, ordering | Normal, boundary, invalid input |
+| SpanSecretMaskingTest | Masking of captured span attributes | Integration, error handling |
+| StandardsCheckerTest | Deterministic style rules and rule configuration | Normal, boundary, invalid input |
+
+The empty input for ListFilesTool and GitHistoryTool is intentionally accepted because those arguments are documented as optional; required tool arguments return readable errors.
+
+## Defect found
+
+ReviewAgent.chat kept the user’s new message in the conversation if the provider threw LLMException. I fixed this by saving the prior conversation before adding the turn and restoring it on failure. The regression test confirms successful turns are sent to the model on the next request and a failed question is not retained.
+
+I opened EmptyTotalsTest and checked it uses assertEquals on real values, not just 'no crash'.
