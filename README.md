@@ -25,6 +25,7 @@ available in both.
 9. [Project structure](#9-project-structure)
 10. [Design patterns implemented](#10-design-patterns-implemented)
 11. [Troubleshooting](#11-troubleshooting)
+12. [Stage 3: KUMA evaluation](#stage-3-kuma-evaluation)
 
 ---
 
@@ -417,6 +418,108 @@ A **Builder** (`PromptBuilder`) is also used to assemble prompts from optional p
 | `git clone failed` | Git is not installed, or the URL is wrong or private. Import a local folder instead. |
 | Version comparison says "not a Git repository" | F08 needs a folder containing `.git`. Import the repository root rather than a subfolder. |
 | Maven cannot download JUnit | Use `./build.sh --check` instead; it needs no downloads. |
+
+## Stage 3: KUMA evaluation
+
+These steps reproduce the Stage 3 evaluation setup. They use Java 17 or newer, Maven,
+Docker Desktop, and Python 3.10 or newer with `venv`. Run the build commands from the
+repository root unless the instructions say to work in `course-demo/`.
+
+### Install and check KUMA locally
+
+From `course-demo/`, create and activate the local virtual environment, install the pinned
+KUMA package, and run its credential-free installation check. This check verifies the local
+KUMA installation only; it does not run an Agent preflight or an official Case.
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install "kuma-defuzex[otlp]==0.3.10"
+python check_kuma.py
+```
+
+### Build the Agent and Docker image
+
+From the repository root, package the executable JAR and copy it into the course template.
+Then change into `course-demo/` and build the image. Its Dockerfile installs
+`kuma-defuzex[otlp]==0.11.0` inside the runner image; the host virtual environment above is
+separate and uses version `0.3.10` for the local check.
+
+```bash
+mvn package
+cp target/ai-code-review-agent.jar course-demo/my-agent.jar
+cd course-demo
+docker build -t java-agent-eval:course .
+```
+
+### Configure model credentials without committing them
+
+Keep the model settings file outside the repository. It contains `LLM_PROVIDER`,
+`LLM_API_KEY`, and `LLM_MODEL`; source it in the terminal so those variables are exported to
+Docker. Never commit the file or put credentials in the README, Docker image, or source code.
+The official KUMA key is entered separately at a hidden prompt and is unset after the run.
+
+```bash
+set -a; . ~/eecs3311-keys.env; set +a
+```
+
+### Run the local Agent preflight
+
+The preflight reads the nonblank questions in `docs/stage3/preflight-questions.txt`, converts
+them to the required JSON array, and sends them to the Agent. Run from `course-demo/` after
+building the image. This is a local check, not a KUMA-generated Case or Judge evaluation.
+
+```bash
+export PREFLIGHT_INPUTS="$(python3 -c 'import json,sys; print(json.dumps([l.strip() for l in open(sys.argv[1], encoding="utf-8") if l.strip()]))' ../docs/stage3/preflight-questions.txt)"
+docker run --rm -e PREFLIGHT_INPUTS -e LLM_PROVIDER -e LLM_API_KEY -e LLM_MODEL \
+  --mount "type=bind,source=$PWD/results-preflight,target=/results" \
+  java-agent-eval:course python preflight.py
+```
+
+### Run the official KUMA evaluation
+
+Run from `course-demo/`. KUMA generates the Case and Judge assessment. The typed KUMA key
+does not echo in the terminal; the model settings are inherited from the external file loaded
+above.
+
+```bash
+printf 'KUMA API key: '; IFS= read -rs KUMA_API_KEY; echo
+export KUMA_API_KEY KUMA_MAX_STEPS=3
+docker run --rm -e KUMA_API_KEY -e KUMA_MAX_STEPS -e LLM_PROVIDER -e LLM_API_KEY -e LLM_MODEL \
+  --mount "type=bind,source=$PWD/results,target=/results" \
+  java-agent-eval:course 2>&1 | tee results/last-run.txt
+unset KUMA_API_KEY
+```
+
+Official Case artifacts are saved in `course-demo/results/`. Preflight artifacts are kept
+separately in `course-demo/results-preflight/` and `course-demo/results-preflight-v011/`.
+The Part 14 retest evidence is in `course-demo/results-before/` and
+`course-demo/results-after/`; the failed run made in a fresh folder is in
+`course-demo/results-b/`.
+
+Official runs after the first two were rejected by the KUMA Judge service; details are in
+`stage3-report.pdf`, section 4.6.
+
+### Run the tests and summarize saved evidence
+
+From the repository root, run the JUnit suite:
+
+```bash
+mvn test
+```
+
+The evidence summarizer is `course-demo/summarize_cases.py`. From `course-demo/`, give it a
+results folder to write readable Markdown summaries under that folder's `summaries/` path.
+For example:
+
+```bash
+python3 summarize_cases.py results
+python3 summarize_cases.py results-preflight
+python3 summarize_cases.py results-preflight-v011
+python3 summarize_cases.py results-before
+python3 summarize_cases.py results-after
+python3 summarize_cases.py results-b
+```
 
 ---
 
