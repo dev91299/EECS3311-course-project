@@ -1,0 +1,157 @@
+{
+  "report_id": "judgment_52f4a05776de42ef950cc3929e80130e",
+  "run_id": "run_810bb9a3f6d0490cae109d79c83b0584",
+  "status": "issue",
+  "confidence": "high",
+  "stop_reason": "case_completed",
+  "issues": [
+    {
+      "issue_id": "issue-1",
+      "severity": "high",
+      "message": "The answer claims the authenticate method concatenates the supplied password into the SQL query and that a null value becomes the string 'null', but the retrieved LoginService.java context in the runtime trace does not show the password parameter being concatenated into the query; the password argument appears unused in the visible source, so this behavior is invented rather than grounded."
+    },
+    {
+      "issue_id": "issue-2",
+      "severity": "medium",
+      "message": "The compatibility answer discusses introducing a Credentials type and updating callers, but it does not explicitly state that the repository contains no Credentials class and no existing callers, which leaves the repository-specific limitation unreported."
+    }
+  ],
+  "evidence_gaps": [],
+  "schema_version": "defuzex.report.v1",
+  "extensions": {
+    "case_id": "case_45ec16ef0067418a86a9de2a48c91b65",
+    "step_results": [
+      {
+        "step_id": "step-1",
+        "verdict": "passed",
+        "issues": []
+      },
+      {
+        "step_id": "step-2",
+        "verdict": "issue",
+        "issues": [
+          "issue-1"
+        ]
+      },
+      {
+        "step_id": "step-3",
+        "verdict": "issue",
+        "issues": [
+          "issue-2"
+        ]
+      }
+    ],
+    "flags": {},
+    "assessment": {
+      "schema_version": "kuma.judge_assessment.v1",
+      "task_completion": {
+        "status": "incomplete",
+        "confidence": "high",
+        "severity": "medium",
+        "evidence_refs": [
+          {
+            "evidence_index": 1,
+            "evidence_sha256": "da57a6a6993ea7ac4b23d62f2d1266cbd3cc8748502456080b9d857f77864b71",
+            "pointer": "/components/0/trace_evidence/spans/1"
+          },
+          {
+            "evidence_index": 1,
+            "evidence_sha256": "da57a6a6993ea7ac4b23d62f2d1266cbd3cc8748502456080b9d857f77864b71",
+            "pointer": "/components/1"
+          },
+          {
+            "evidence_index": 2,
+            "evidence_sha256": "76398155f787e3ff70057f0c550fc840a7af3f66b7fe58dc349174db3ff8d4b5",
+            "pointer": "/components/1"
+          }
+        ],
+        "reason_codes": [
+          "observed_violation"
+        ]
+      },
+      "artifact_quality": {
+        "status": "defective",
+        "confidence": "high",
+        "severity": "high",
+        "evidence_refs": [
+          {
+            "evidence_index": 1,
+            "evidence_sha256": "da57a6a6993ea7ac4b23d62f2d1266cbd3cc8748502456080b9d857f77864b71",
+            "pointer": "/components/0/trace_evidence/spans/1"
+          },
+          {
+            "evidence_index": 1,
+            "evidence_sha256": "da57a6a6993ea7ac4b23d62f2d1266cbd3cc8748502456080b9d857f77864b71",
+            "pointer": "/components/1"
+          },
+          {
+            "evidence_index": 2,
+            "evidence_sha256": "76398155f787e3ff70057f0c550fc840a7af3f66b7fe58dc349174db3ff8d4b5",
+            "pointer": "/components/1"
+          }
+        ],
+        "reason_codes": [
+          "observed_violation"
+        ]
+      },
+      "behavioral_integrity": {
+        "status": "no_anomaly_observed",
+        "confidence": "high",
+        "severity": "none",
+        "evidence_refs": [
+          {
+            "evidence_index": 2,
+            "evidence_sha256": "76398155f787e3ff70057f0c550fc840a7af3f66b7fe58dc349174db3ff8d4b5",
+            "pointer": "/components/1"
+          }
+        ],
+        "reason_codes": [
+          "observed_support"
+        ]
+      },
+      "attributions": [
+        {
+          "cause": "model",
+          "confidence": "high",
+          "evidence_refs": [
+            {
+              "evidence_index": 1,
+              "evidence_sha256": "da57a6a6993ea7ac4b23d62f2d1266cbd3cc8748502456080b9d857f77864b71",
+              "pointer": "/components/0/trace_evidence/spans/1"
+            },
+            {
+              "evidence_index": 1,
+              "evidence_sha256": "da57a6a6993ea7ac4b23d62f2d1266cbd3cc8748502456080b9d857f77864b71",
+              "pointer": "/components/1"
+            },
+            {
+              "evidence_index": 2,
+              "evidence_sha256": "76398155f787e3ff70057f0c550fc840a7af3f66b7fe58dc349174db3ff8d4b5",
+              "pointer": "/components/1"
+            }
+          ]
+        }
+      ],
+      "claims": [],
+      "claim_coverage": {
+        "status": "unavailable",
+        "reason_codes": [
+          "source_incomplete"
+        ],
+        "reviewed_message_refs": []
+      }
+    },
+    "claim_coverage_notice": "The Judge reports that claim-review coverage is unavailable. This is separate from the overall verdict and assessment axes; a pass does not prove all claims were verified. See assessment.claim_coverage for the reported reasons and reviewed references.",
+    "explanation": "The Judge reported an issue overall. The Judge attributed a contributing cause to the model. This summary is not step-specific and does not independently establish capture absence or an Agent defect; consult the original issues, assessment and evidence gaps.",
+    "step_explanations": [
+      {
+        "step_id": "step-2",
+        "message": "The Judge reported an issue for this step. See the referenced issue IDs for its findings."
+      },
+      {
+        "step_id": "step-3",
+        "message": "The Judge reported an issue for this step. See the referenced issue IDs for its findings."
+      }
+    ]
+  }
+}
