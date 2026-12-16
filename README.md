@@ -491,14 +491,18 @@ docker run --rm -e KUMA_API_KEY -e KUMA_MAX_STEPS -e LLM_PROVIDER -e LLM_API_KEY
 unset KUMA_API_KEY
 ```
 
-Official Case artifacts are saved in `course-demo/results/`. Preflight artifacts are kept
-separately in `course-demo/results-preflight/` and `course-demo/results-preflight-v011/`.
-The Part 14 retest evidence is in `course-demo/results-before/` and
-`course-demo/results-after/`; the failed run made in a fresh folder is in
-`course-demo/results-b/`.
+Official Case artifacts are saved in `course-demo/results/`: ten judged Cases, each a
+`run_<id>-case.json` (the KUMA inputs) with its `run_<id>.json` Judge report, plus readable
+pages in `course-demo/results/summaries/`. Preflight artifacts are kept separately in
+`course-demo/results-preflight/`, `course-demo/results-preflight-v011/` and
+`course-demo/results-preflight-fix/` (the check after the trace JSON fix). The Part 14 retest
+evidence is in `course-demo/results-before/` and `course-demo/results-after/`; a rejected run
+made in a fresh folder is in `course-demo/results-b/`.
 
-Official runs after the first two were rejected by the KUMA Judge service; details are in
-`stage3-report.pdf`, section 4.6.
+Four official runs between the first two Cases and the trace JSON fix (commit `47f834f`) were
+rejected by the KUMA Judge with `invalid_request`: masking the finished trace JSON had broken
+it whenever the demo password was redacted. After the fix, all eight remaining Cases were
+judged. Details are in `stage3-report.pdf`, sections 4.6 and 5.4.
 
 ### Run the tests and summarize saved evidence
 
@@ -516,6 +520,7 @@ For example:
 python3 summarize_cases.py results
 python3 summarize_cases.py results-preflight
 python3 summarize_cases.py results-preflight-v011
+python3 summarize_cases.py results-preflight-fix
 python3 summarize_cases.py results-before
 python3 summarize_cases.py results-after
 python3 summarize_cases.py results-b

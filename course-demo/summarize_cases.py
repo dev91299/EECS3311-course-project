@@ -94,7 +94,8 @@ def summarize(results, run_id, report_path, number, label):
     case_path = results / (run_id + "-case.json")
     case_doc = load(case_path) if case_path.exists() else {}
     case = case_doc.get("case", case_doc)
-    inputs = case.get("inputs") or []
+    # Current Case files list the KUMA inputs under "steps" (step_id, prompt); older ones used "inputs".
+    inputs = case.get("inputs") or case.get("steps") or []
     by_id = {item.get("input_id"): item for item in inputs}
     sub_dir = results / ".kuma" / "runs" / run_id / "submissions"
     submissions = [load(p) for p in sorted(sub_dir.glob("step-*.json"))] if sub_dir.is_dir() else []
@@ -141,7 +142,8 @@ def summarize(results, run_id, report_path, number, label):
         out.append("")
         out.append("**KUMA input**")
         out.append("")
-        out.append(block(item.get("payload") if item.get("payload") is not None
+        text = item.get("payload") if item.get("payload") is not None else item.get("prompt")
+        out.append(block(text if text is not None
                          else "(input text is not saved for local preflight runs; use the PREFLIGHT_INPUTS you set)"))
         if item.get("public_constraints"):
             out.append("")
@@ -215,7 +217,8 @@ def main():
         name = "{:02d}-{}.md".format(number, run_id)
         (target / name).write_text(text + "\n", encoding="utf-8")
         case_path = results / (run_id + "-case.json")
-        count = len((load(case_path).get("case", {}).get("inputs") or [])) if case_path.exists() else "case file missing"
+        case = load(case_path).get("case", {}) if case_path.exists() else {}
+        count = len(case.get("steps") or case.get("inputs") or []) if case_path.exists() else "case file missing"
         index.append("| {:02d} | `{}` | {} | {} | [{}]({}) |".format(number, run_id, count, load(path).get("status"), name, name))
         if not case_path.exists():
             print("WARNING: " + path.name + " has no matching " + run_id + "-case.json")
