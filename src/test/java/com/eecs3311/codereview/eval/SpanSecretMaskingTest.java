@@ -13,6 +13,8 @@ import io.opentelemetry.sdk.trace.export.SimpleSpanProcessor;
 import io.opentelemetry.sdk.trace.export.SpanExporter;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -97,6 +99,11 @@ class SpanSecretMaskingTest {
         assertNotNull(value);
         assertTrue(value.contains("[REDACTED]"));
         assertFalse(value.contains(demoPassword));
+        if (value.startsWith("[")) {
+            new JSONArray(value);
+        } else {
+            new JSONObject(value);
+        }
     }
 
     private static final class CapturingExporter implements SpanExporter {

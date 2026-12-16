@@ -37,22 +37,22 @@ final class OpenTelemetryAgentHook implements AgentTelemetryHook {
         Span span = tracer.spanBuilder("execute_tool search_code").startSpan();
         span.setAttribute("gen_ai.operation.name", "execute_tool");
         span.setAttribute("gen_ai.tool.name", "search_code");
-        span.setAttribute("gen_ai.tool.call.arguments", redact(new JSONObject()
-                .put("query", query)
+        span.setAttribute("gen_ai.tool.call.arguments", new JSONObject()
+                .put("query", redact(query))
                 .put("max_snippets", maxSnippets)
-                .put("lines_of_context", linesOfContext).toString()));
+                .put("lines_of_context", linesOfContext).toString());
         return new SpanOperation(span) {
             @Override
             public void recordSearchResults(List<CodeRetriever.Snippet> snippets) {
                 JSONArray result = new JSONArray();
                 for (CodeRetriever.Snippet snippet : snippets) {
                     result.put(new JSONObject()
-                            .put("file", snippet.getFilePath())
+                            .put("file", redact(snippet.getFilePath()))
                             .put("start_line", snippet.getStartLine())
                             .put("score", snippet.getScore())
-                            .put("text", snippet.getText()));
+                            .put("text", redact(snippet.getText())));
                 }
-                span.setAttribute("gen_ai.tool.call.result", redact(result.toString()));
+                span.setAttribute("gen_ai.tool.call.result", result.toString());
             }
         };
     }
@@ -68,16 +68,16 @@ final class OpenTelemetryAgentHook implements AgentTelemetryHook {
         for (ChatMessage message : messages) {
             input.put(new JSONObject()
                     .put("role", message.getRole().getWireName())
-                    .put("content", message.getContent()));
+                    .put("content", redact(message.getContent())));
         }
-        span.setAttribute("gen_ai.input.messages", redact(input.toString()));
+        span.setAttribute("gen_ai.input.messages", input.toString());
         return new SpanOperation(span) {
             @Override
             public void recordModelResponse(LLMResponse response) {
                 JSONArray output = new JSONArray().put(new JSONObject()
                         .put("role", "assistant")
-                        .put("content", response.getContent()));
-                span.setAttribute("gen_ai.output.messages", redact(output.toString()));
+                        .put("content", redact(response.getContent())));
+                span.setAttribute("gen_ai.output.messages", output.toString());
                 if (response.getPromptTokens() > 0) {
                     span.setAttribute("gen_ai.usage.input_tokens", response.getPromptTokens());
                 }
